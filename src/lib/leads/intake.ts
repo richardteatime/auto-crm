@@ -35,6 +35,8 @@ const looksLikePhone = (v: string) => {
   return /[0-9]/.test(v) && d.length >= 6 && d.length <= 20;
 };
 const looksLikeServiceKey = (k: string) => /servizi|service|interess|bisogno|progett/i.test(k);
+/** ["a", "b"]: how Meta multiple-choice answers arrive through Make */
+const isValueList = (v: unknown) => Array.isArray(v) && v.every((x) => ["string", "number", "boolean"].includes(typeof x));
 
 export interface NormalizedLead {
   externalId: string;
@@ -89,7 +91,8 @@ export function normalizeIntakePayload(body: unknown): NormalizedLead {
     }
   }
   for (const [k, v] of Object.entries(merged)) {
-    if (v === null || v === undefined || typeof v === "object") continue;
+    // Lists of plain values are answers too; objects (and lists of objects, read above) are not
+    if (v === null || v === undefined || (typeof v === "object" && !isValueList(v))) continue;
     push(k, v);
   }
 

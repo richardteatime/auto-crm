@@ -79,6 +79,11 @@ export function isLeadLine(v: unknown): v is LeadLine {
   return typeof v === "string" && (LEAD_LINES as readonly string[]).includes(v);
 }
 
+/** Meta pages that sell a single line: Make forwards the page id, not its name */
+export const LEAD_LINE_BY_PAGE: ReadonlyMap<string, LeadLine> = new Map([
+  ["1416080518260473", "ecommerce"], // VendiOra
+]);
+
 /** Pure: guesses the line from what the lead wrote and where it came from (null = undecided) */
 export function detectLeadLine(parts: Array<string | null | undefined>): LeadLine | null {
   const t = parts.filter(Boolean).join(" \n ").toLowerCase();

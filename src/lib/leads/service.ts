@@ -9,6 +9,7 @@ import {
   LEAD_STATUS_CONFIG,
   LEAD_SOURCE_LABELS,
   LEAD_LINE_LABELS,
+  LEAD_LINE_BY_PAGE,
   detectLeadLine,
   isLeadLine,
   type LeadLine,
@@ -39,9 +40,11 @@ export function routeLead(line: LeadLine | null): string | null {
   return map[line ?? "altro"] ?? null;
 }
 
-/** Explicit line from the source wins; else guessed from service, answers, campaign and form names */
+/** Explicit line from the source wins, then the Meta page; else guessed from service, answers, campaign and form names */
 export function lineOf(n: NormalizedLead): LeadLine | null {
   if (isLeadLine(n.line)) return n.line;
+  const byPage = LEAD_LINE_BY_PAGE.get(n.context.page ?? "");
+  if (byPage) return byPage;
   const answers = Object.entries(n.formData).filter(([k]) => k !== "source").map(([k, v]) => `${k} ${typeof v === "string" ? v : ""}`);
   return detectLeadLine([n.service, n.context.campaign, n.context.adset, n.context.ad, n.context.form, ...answers]);
 }
