@@ -1,5 +1,7 @@
 // Generated verbatim from "Offerta di fornitura servizi e consulenza.docx" (art. 1–16 + firme + 1341/1342).
 // Do not edit by hand: {{placeholders}} are filled by contract.ts, missing data stays "[DA INSERIRE]".
+// 30/11/2026: added 11.4 (store delivery guarantee) and its references in 6.1, 11.3 and the
+// 1341/1342 approval. Keep the public guarantee terms on the VendiOra landing aligned with it.
 export const CONTRACT_LINES: string[] = [
  "Offerta di fornitura servizi e consulenza",
  "Offerta n. {{numero_offerta}} del {{data_offerta}}",
@@ -38,7 +40,7 @@ export const CONTRACT_LINES: string[] = [
  "• verificare e approvare per iscritto store, testi, creatività e campagne prima della pubblicazione: con l’approvazione, il Cliente ne assume la responsabilità come titolare dell’attività;",
  "• mantenere un comportamento corretto nei gruppi e nelle community del Fornitore.",
  "Art. 6 – Natura delle prestazioni: obbligazione di mezzi",
- "6.1 Le obbligazioni del Fornitore sono obbligazioni di mezzi e non di risultato. Il Fornitore si impegna a eseguire i Servizi con diligenza professionale, ma non garantisce alcun risultato economico o commerciale.",
+ "6.1 Le obbligazioni del Fornitore sono obbligazioni di mezzi e non di risultato. Il Fornitore si impegna a eseguire i Servizi con diligenza professionale, ma non garantisce alcun risultato economico o commerciale. Resta ferma la garanzia di consegna dello store di cui al punto 11.4.",
  "6.2 In particolare, il Fornitore non garantisce: fatturato, vendite, utili, numero di ordini, tasso di conversione, ritorno sulla spesa pubblicitaria (ROAS), costo per acquisizione, il successo di un prodotto o di un brand, né il raggiungimento di alcun obiettivo indicato dal Cliente.",
  "6.3 Esempi, casi studio, testimonianze e risultati di altri clienti mostrati dal Fornitore hanno valore solo illustrativo. Non costituiscono promessa né previsione dei risultati del Cliente.",
  "6.4 Un prodotto indicato come “vincente” o “top” è un prodotto selezionato dal Fornitore secondo la propria esperienza e i dati disponibili al momento della scelta. Tale definizione non garantisce che il prodotto generi vendite o profitti.",
@@ -68,7 +70,13 @@ export const CONTRACT_LINES: string[] = [
  "Art. 11 – Recesso e rimborsi",
  "11.1 Il Cliente chiede espressamente che l’esecuzione dei Servizi inizi prima della scadenza del termine di recesso eventualmente previsto dalla legge.",
  "11.2 Se il Cliente agisce come consumatore e il Contratto è concluso a distanza, ha diritto di recedere entro 14 giorni dalla firma, con comunicazione scritta a {{pec_o_email_fornitore}}. In tal caso il Cliente paga l’importo proporzionale ai Servizi già prestati fino al recesso. Il Cliente prende atto che perde il diritto di recesso una volta che i Servizi sono stati completamente eseguiti.",
- "11.3 Fuori dai casi previsti dalla legge, il corrispettivo non è rimborsabile, nemmeno in caso di mancato utilizzo dei Servizi o di risultati inferiori alle attese.",
+ "11.3 Fuori dai casi previsti dalla legge e dalla garanzia di cui al punto 11.4, il corrispettivo non è rimborsabile, nemmeno in caso di mancato utilizzo dei Servizi o di risultati inferiori alle attese.",
+ "11.4 Garanzia di consegna dello store. Per i pacchetti che comprendono la realizzazione dello store da parte del Fornitore, se lo store non è online entro 7 giorni di calendario il Fornitore rimborsa al Cliente l’intero corrispettivo pagato, alle seguenti condizioni:",
+ "• i 7 giorni decorrono dalla call di onboarding (call di avvio) se per quella data il Cliente ha fornito tutti gli accessi, le informazioni e i materiali richiesti; altrimenti dal giorno in cui li ha forniti tutti. Ogni successivo ritardo del Cliente sposta la scadenza di un periodo almeno equivalente;",
+ "• lo store si considera online quando è configurato e funzionante, con le pagine, i prodotti e i pagamenti previsti dal pacchetto, ed è pubblicato, oppure è pronto e in attesa soltanto dell’approvazione del Cliente (art. 5);",
+ "• non si contano i ritardi dovuti a piattaforme e servizi di terzi (per esempio verifiche, blocchi o malfunzionamenti di Shopify, dei sistemi di pagamento o del dominio) o a forza maggiore;",
+ "• il Cliente chiede il rimborso con comunicazione scritta a {{pec_o_email_fornitore}} entro 14 giorni dalla scadenza; il Fornitore lo esegue entro 14 giorni dalla richiesta, con lo stesso mezzo di pagamento. Restano esclusi i costi di terzi (art. 3.5);",
+ "• con il rimborso il Contratto si risolve: le rate non ancora pagate non sono più dovute e il Cliente non può usare i testi, le creatività e le personalizzazioni realizzati dal Fornitore (art. 9.3). Account Shopify e dominio restano del Cliente (art. 8.1).",
  "Art. 12 – Risoluzione e sospensione",
  "12.1 Il Fornitore può risolvere il Contratto ai sensi dell’art. 1456 c.c., con comunicazione scritta, se il Cliente: non paga il corrispettivo o una rata oltre 30 giorni dalla scadenza; viola l’art. 9 (proprietà intellettuale) o l’art. 10 (riservatezza); tiene comportamenti offensivi o lesivi verso il Fornitore, il suo team o altri clienti.",
  "12.2 In caso di risoluzione per causa del Cliente, il Fornitore trattiene quanto ricevuto e ha diritto al saldo del corrispettivo, salvo il risarcimento del maggior danno.",
@@ -93,7 +101,7 @@ export const CONTRACT_LINES: string[] = [
  "Firma: ______________________",
  "Firma: ______________________",
  "Approvazione specifica delle clausole",
- "Ai sensi degli artt. 1341 e 1342 c.c., il Cliente dichiara di aver letto attentamente e di approvare specificamente i seguenti articoli: 3.4 (sospensione e corrispettivo dovuto per intero); 4.1, 4.2 e 4.3 (scadenza della durata, call non usufruite, disdette e mancate presenze); 4.4 (slittamento dei tempi di consegna); 6 (obbligazione di mezzi, nessuna garanzia di risultato); 7 (limitazione ed esclusione di responsabilità e tetto massimo); 8 (servizi, piattaforme e budget di terzi); 11.3 (non rimborsabilità); 12 (clausola risolutiva espressa); 15.2 (foro competente); 16.1 (prevalenza del testo scritto).",
+ "Ai sensi degli artt. 1341 e 1342 c.c., il Cliente dichiara di aver letto attentamente e di approvare specificamente i seguenti articoli: 3.4 (sospensione e corrispettivo dovuto per intero); 4.1, 4.2 e 4.3 (scadenza della durata, call non usufruite, disdette e mancate presenze); 4.4 (slittamento dei tempi di consegna); 6 (obbligazione di mezzi, nessuna garanzia di risultato); 7 (limitazione ed esclusione di responsabilità e tetto massimo); 8 (servizi, piattaforme e budget di terzi); 11.3 (non rimborsabilità); 11.4 (condizioni, termini ed effetti della garanzia di consegna dello store); 12 (clausola risolutiva espressa); 15.2 (foro competente); 16.1 (prevalenza del testo scritto).",
  "Il Cliente",
  "Firma: ______________________"
 ];
