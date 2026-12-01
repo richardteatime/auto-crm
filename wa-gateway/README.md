@@ -12,5 +12,6 @@ API (tutte con `X-WA-Secret`, tranne `/health`):
 - `GET /status` -> `{status, reason, phone, qr}` (`qr` = immagine data URL quando serve scansionare)
 - `POST /connect` · `POST /logout`
 - `POST /send {phone, text}` -> `{ok, chatId, id}`; 409 se WhatsApp non e' collegato, 422 se il numero non ha WhatsApp.
+- `POST /send-document {phone, base64, fileName, mimetype, caption}` -> `{ok, chatId, id}`; stessi errori di `/send`; corpo massimo 8 MB (un PDF da 3 MB diventa ~4 MB in base64).
 
 Un solo processo per sessione: due copie attive si buttano fuori a vicenda.

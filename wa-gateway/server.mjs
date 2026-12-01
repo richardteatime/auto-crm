@@ -145,19 +145,41 @@ async function inbound(s, m, type) {
   }
 }
 
-async function send(phone, text) {
-  if (!sock || state.status !== "connected") return [409, { error: `WhatsApp non collegato (${state.status})` }];
+// Verifica che WhatsApp sia collegato e che il numero abbia WhatsApp: [codice, errore] oppure { hit, p }
+async function target(phone) {
+  if (!sock || state.status !== "connected") return { err: [409, { error: `WhatsApp non collegato (${state.status})` }] };
   const p = digits(phone);
-  if (p.length < 8) return [422, { error: "Numero non valido" }];
+  if (p.length < 8) return { err: [422, { error: "Numero non valido" }] };
   const res = await sock.onWhatsApp(`${p}@s.whatsapp.net`);
-  if (res === undefined) return [503, { error: "Verifica del numero fallita, riprova" }];
+  if (res === undefined) return { err: [503, { error: "Verifica del numero fallita, riprova" }] };
   const hit = res.find((r) => r.exists);
-  if (!hit) return [422, { error: "Questo numero non ha WhatsApp" }];
+  if (!hit) return { err: [422, { error: "Questo numero non ha WhatsApp" }] };
   const lid = await sock.signalRepository?.lidMapping?.getLIDForPN?.(hit.jid).catch(() => null);
   if (lid) saveLid(lid, p);
+  return { hit, p, lid };
+}
+
+async function send(phone, text) {
+  const t = await target(phone);
+  if (t.err) return t.err;
+  const { hit, lid } = t;
   await sock.sendPresenceUpdate("composing", hit.jid).catch(() => {});
   await new Promise((r) => setTimeout(r, Math.min(4000, 800 + text.length * 25)));
   const sent = await sock.sendMessage(hit.jid, { text });
+  await sock.sendPresenceUpdate("paused", hit.jid).catch(() => {});
+  return [200, { ok: true, chatId: hit.jid, lid: lid || null, id: sent?.key?.id || null }];
+}
+
+// Manda un documento (es. un PDF) col testo come didascalia. `base64` = contenuto del file.
+async function sendDocument(phone, { base64, fileName, mimetype, caption }) {
+  const t = await target(phone);
+  if (t.err) return t.err;
+  const { hit, lid } = t;
+  const buf = Buffer.from(base64, "base64");
+  if (!buf.length) return [400, { error: "documento vuoto" }];
+  await sock.sendPresenceUpdate("composing", hit.jid).catch(() => {});
+  await new Promise((r) => setTimeout(r, 1500));
+  const sent = await sock.sendMessage(hit.jid, { document: buf, mimetype, fileName, ...(caption ? { caption } : {}) });
   await sock.sendPresenceUpdate("paused", hit.jid).catch(() => {});
   return [200, { ok: true, chatId: hit.jid, lid: lid || null, id: sent?.key?.id || null }];
 }
@@ -174,9 +196,9 @@ function reply(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
-async function readJson(req) {
+async function readJson(req, max = 64_000) {
   let raw = "";
-  for await (const c of req) { raw += c; if (raw.length > 64_000) throw new Error("body troppo grande"); }
+  for await (const c of req) { raw += c; if (raw.length > max) throw new Error("body troppo grande"); }
   return raw ? JSON.parse(raw) : {};
 }
 
@@ -206,6 +228,15 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       if (!b.text || typeof b.text !== "string") return reply(res, 400, { error: "text mancante" });
       const [code, out] = await send(b.phone, b.text.slice(0, 4000));
+      return reply(res, code, out);
+    }
+    if (req.method === "POST" && url.pathname === "/send-document") {
+      const b = await readJson(req, 8_000_000);
+      if (typeof b.base64 !== "string" || !b.base64) return reply(res, 400, { error: "base64 mancante" });
+      const fileName = typeof b.fileName === "string" && b.fileName ? b.fileName.slice(0, 120) : "documento.pdf";
+      const mimetype = typeof b.mimetype === "string" && b.mimetype ? b.mimetype : "application/pdf";
+      const caption = typeof b.caption === "string" ? b.caption.slice(0, 1000) : "";
+      const [code, out] = await sendDocument(b.phone, { base64: b.base64, fileName, mimetype, caption });
       return reply(res, code, out);
     }
     return reply(res, 404, { error: "not found" });
