@@ -52,6 +52,26 @@ export async function waSend(phoneE164: string, text: string): Promise<{ chatId:
   return { chatId: r.data.chatId!, lid: r.data.lid ?? null, id: r.data.id ?? null };
 }
 
+/** Sends a document (e.g. the PDF guide) with an optional caption. Needs the gateway's POST /send-document. */
+export async function waSendDocument(
+  phoneE164: string,
+  doc: { data: Buffer; fileName: string; mimetype?: string; caption?: string },
+): Promise<{ chatId: string; lid: string | null; id: string | null }> {
+  if (!waConfigured()) throw new WaSendError("WhatsApp non è configurato", 503);
+  const r = await call<{ ok?: boolean; chatId?: string; lid?: string | null; id?: string | null; error?: string }>("/send-document", {
+    method: "POST",
+    body: JSON.stringify({
+      phone: phoneE164,
+      base64: doc.data.toString("base64"),
+      fileName: doc.fileName,
+      mimetype: doc.mimetype ?? "application/pdf",
+      caption: doc.caption ?? "",
+    }),
+  });
+  if (r.status !== 200 || !r.data.ok) throw new WaSendError(r.data.error || `Invio fallito (${r.status})`, r.status);
+  return { chatId: r.data.chatId!, lid: r.data.lid ?? null, id: r.data.id ?? null };
+}
+
 export function waInboundAuthorized(header: string | null): boolean {
   if (!SECRET || !header || header.length !== SECRET.length) return false;
   let diff = 0;
