@@ -9,6 +9,7 @@ import {
   addMessage, findConversation, getConversationByLead, getSettings, saveConversation,
 } from "@/lib/vendiora/db";
 import { waConfigured, waSend } from "@/lib/vendiora/wa";
+import { sendWelcomeKit } from "@/lib/vendiora/welcome";
 import { fillTemplate, type BotSettings, type Conversation } from "@/lib/vendiora/types";
 
 const firstName = (name: string) => (name || "").trim().split(/\s+/)[0] || "";
@@ -72,6 +73,8 @@ export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}
 
 /** Called right after a lead arrives: never throws (intake must not fail because of WhatsApp) */
 export async function onNewLead(lead: Lead): Promise<void> {
+  // Welcome kit (welcome + confirmation + PDF guide) for the VendiOra Meta campaign; independent from the bot/playbook below
+  await sendWelcomeKit(lead).catch(() => {});
   try {
     const s = await getSettings();
     if (s.playbook.enabled) {
