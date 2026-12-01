@@ -2,6 +2,7 @@
 
 import { Suspense, useState, FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, AlertCircle } from "lucide-react";
 import { AuthField, AuthLayout, authInputClass } from "@/components/auth/AuthLayout";
 import { cn } from "@/lib/utils";
@@ -86,7 +87,11 @@ function LoginForm() {
           hint={
             capsLock ? (
               <span className="text-xs font-medium text-amber-600 dark:text-amber-400">Bloc Maiusc attivo</span>
-            ) : undefined
+            ) : (
+              <Link href="/forgot-password" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                Password dimenticata?
+              </Link>
+            )
           }
         >
           <div className="relative">

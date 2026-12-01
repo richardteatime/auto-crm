@@ -17,6 +17,8 @@ const PUBLIC_PATHS = [
   "/api/health",
   "/login",
   "/register",
+  "/forgot-password",
+  "/reset-password",
 ];
 
 function isPublic(pathname: string): boolean {
