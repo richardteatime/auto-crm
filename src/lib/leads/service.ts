@@ -184,7 +184,12 @@ export async function changeStatus(lead: Lead, status: LeadStatus, actor: Actor,
       outcome: null,
       fromStatus: lead.status,
       toStatus: status,
-      note: status === "perso" && extra.lostReason ? `Motivo: ${extra.lostReason}` : null,
+      note:
+        status === "perso" && extra.lostReason
+          ? `Motivo: ${extra.lostReason}`
+          : status === "da_richiamare" && extra.nextActionAt
+            ? `Richiamare: ${new Date(extra.nextActionAt).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" })}`
+            : null,
       actorId: actor.id,
       actorName: actor.name,
     });

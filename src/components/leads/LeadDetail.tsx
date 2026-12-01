@@ -52,7 +52,7 @@ import {
 } from "@/lib/leads/types";
 import { LeadStatusPill, QuickContact, datePresets, dueText, shortDuration, toLocalInput, waitTone } from "./lead-ui";
 import { OutcomeDialog } from "./OutcomeDialog";
-import { LeadFormDialog, LostReasonDialog } from "./LeadDialogs";
+import { LeadFormDialog, LostReasonDialog, RecallDateDialog } from "./LeadDialogs";
 import { useVendiora } from "@/components/shared/CurrentUserContext";
 import { LeadPackageCard } from "@/components/vendiora/LeadPackageCard";
 import { LeadWhatsappCard } from "@/components/vendiora/LeadWhatsappCard";
@@ -93,6 +93,7 @@ export function LeadDetail({
   const [outcomeOpen, setOutcomeOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
+  const [recallOpen, setRecallOpen] = useState(false);
   const [notes, setNotes] = useState(serverLead.notes ?? "");
   const [savingNotes, setSavingNotes] = useState(false);
 
@@ -131,6 +132,7 @@ export function LeadDetail({
   async function setStatus(s: LeadStatus) {
     if (s === lead.status) return;
     if (s === "perso") return setLostOpen(true);
+    if (s === "da_richiamare") return setRecallOpen(true);
     await patch({ status: s }, `Stato: ${LEAD_STATUS_CONFIG[s].label}`);
   }
 
@@ -296,6 +298,15 @@ export function LeadDetail({
 
       <OutcomeDialog lead={lead} open={outcomeOpen} onOpenChange={setOutcomeOpen} onSaved={refreshWith} />
       <LeadFormDialog open={editOpen} onOpenChange={setEditOpen} lead={lead} onSaved={refreshWith} />
+      <RecallDateDialog
+        open={recallOpen}
+        leadName={lead.name}
+        onCancel={() => setRecallOpen(false)}
+        onConfirm={async (iso) => {
+          setRecallOpen(false);
+          await patch({ status: "da_richiamare", nextActionAt: iso, nextActionNote: "Da richiamare" }, "Stato: Da richiamare");
+        }}
+      />
       <LostReasonDialog
         open={lostOpen}
         leadName={lead.name}

@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { LOST_REASONS, type Lead } from "@/lib/leads/types";
+import { datePresets, defaultNextAction, toLocalInput } from "./lead-ui";
 
 const EMPTY = { name: "", phone: "", email: "", company: "", service: "", notes: "" };
 
@@ -165,5 +166,82 @@ export function LostReasonDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Asked every time a lead is moved to "Da richiamare" by hand (kanban drag, status menu): nobody forgets the date */
+export function RecallDateDialog({
+  open,
+  leadName,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  leadName: string;
+  onConfirm: (iso: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onCancel()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Quando lo richiami?</DialogTitle>
+          <DialogDescription>{leadName}</DialogDescription>
+        </DialogHeader>
+        {open && <RecallDateForm onConfirm={onConfirm} onCancel={onCancel} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RecallDateForm({ onConfirm, onCancel }: { onConfirm: (iso: string) => void; onCancel: () => void }) {
+  const [when, setWhen] = useState(() => {
+    const d = defaultNextAction("richiamare");
+    return d ? toLocalInput(d) : "";
+  });
+
+  function confirm() {
+    const ms = when ? Date.parse(when) : NaN;
+    if (Number.isNaN(ms)) return toast.error("Indica quando richiamare");
+    if (ms < Date.now() - 60_000) return toast.error("La data di richiamo è già passata");
+    onConfirm(new Date(ms).toISOString());
+  }
+
+  return (
+    <>
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-1.5">
+          {datePresets().map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => setWhen(toLocalInput(p.date))}
+              className={cn(
+                "h-7 rounded-md border bg-card px-2 text-xs font-medium transition-colors hover:bg-muted",
+                when === toLocalInput(p.date) && "border-primary text-primary"
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <Label htmlFor="recall-at" className="sr-only">
+          Data e ora del richiamo
+        </Label>
+        <input
+          id="recall-at"
+          type="datetime-local"
+          value={when}
+          onChange={(e) => setWhen(e.target.value)}
+          className="h-10 w-full rounded-lg border bg-card px-3 text-sm shadow-card outline-none focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15"
+        />
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onCancel}>
+          Annulla
+        </Button>
+        <Button onClick={confirm}>Fissa il richiamo</Button>
+      </div>
+    </>
   );
 }

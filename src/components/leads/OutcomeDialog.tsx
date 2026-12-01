@@ -65,7 +65,7 @@ export function OutcomeDialog({
 
   const cfg = outcome ? OUTCOME_CONFIG[outcome] : null;
   const needsDate = !!cfg?.needsDate;
-  const dateRequired = outcome === "appuntamento" || outcome === "richiamare";
+  const dateRequired = outcome === "appuntamento" || outcome === "richiamare" || outcome === "non_risponde";
 
   async function save() {
     if (!outcome) return;
