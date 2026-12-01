@@ -52,7 +52,7 @@ import {
 } from "@/lib/leads/types";
 import { LeadStatusPill, QuickContact, dueText, shortDuration, waitTone } from "./lead-ui";
 import { OutcomeDialog } from "./OutcomeDialog";
-import { LeadFormDialog, LostReasonDialog } from "./LeadDialogs";
+import { LeadFormDialog, LostReasonDialog, RecallDateDialog } from "./LeadDialogs";
 import { PushNudge } from "./PushControls";
 
 type View = "coda" | "pipeline" | "tutti";
@@ -437,6 +437,7 @@ function LeadKanban({
   const hydrated = useHydrated();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [lostAsk, setLostAsk] = useState<{ lead: Lead; prev: LeadStatus } | null>(null);
+  const [recallAsk, setRecallAsk] = useState<{ lead: Lead; prev: LeadStatus } | null>(null);
   const [search, setSearch] = useState("");
   const lastDrop = useRef(0);
 
@@ -497,6 +498,11 @@ function LeadKanban({
       setLostAsk({ lead, prev: lead.status });
       return;
     }
+    if (to === "da_richiamare") {
+      setLeads((all) => all.map((l) => (l.id === lead.id ? { ...l, status: "da_richiamare" } : l)));
+      setRecallAsk({ lead, prev: lead.status });
+      return;
+    }
     move(lead, to);
   }
 
@@ -541,6 +547,18 @@ function LeadKanban({
         onConfirm={(reason) => {
           if (lostAsk) move({ ...lostAsk.lead, status: lostAsk.prev }, "perso", { lostReason: reason });
           setLostAsk(null);
+        }}
+      />
+      <RecallDateDialog
+        open={!!recallAsk}
+        leadName={recallAsk?.lead.name ?? ""}
+        onCancel={() => {
+          if (recallAsk) setLeads((all) => all.map((l) => (l.id === recallAsk.lead.id ? { ...l, status: recallAsk.prev } : l)));
+          setRecallAsk(null);
+        }}
+        onConfirm={(iso) => {
+          if (recallAsk) move({ ...recallAsk.lead, status: recallAsk.prev }, "da_richiamare", { nextActionAt: iso, nextActionNote: "Da richiamare" });
+          setRecallAsk(null);
         }}
       />
     </div>
