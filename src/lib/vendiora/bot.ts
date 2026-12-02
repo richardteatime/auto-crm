@@ -9,7 +9,9 @@ import {
   addMessage, findConversation, getConversationByLead, getSettings, saveConversation,
 } from "@/lib/vendiora/db";
 import { waConfigured, waSend } from "@/lib/vendiora/wa";
-import { sendWelcomeKit } from "@/lib/vendiora/welcome";
+import { defaultDeps as welcomeDeps, sendWelcomeKit } from "@/lib/vendiora/welcome";
+import { firstContactGate, isOptedOut, markOptedOut } from "@/lib/vendiora/wa-guard";
+import { isOptOutText } from "@/lib/vendiora/wa-rules";
 import { fillTemplate, type BotSettings, type Conversation } from "@/lib/vendiora/types";
 
 const firstName = (name: string) => (name || "").trim().split(/\s+/)[0] || "";
@@ -73,6 +75,20 @@ export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}
 
 /** Called right after a lead arrives: never throws (intake must not fail because of WhatsApp) */
 export async function onNewLead(lead: Lead): Promise<void> {
+  // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (quiet hours, daily cap, STOP):
+  // a held lead is picked up later by runFirstContactQueue (wa-guard.ts). An error in the checks also means "not now".
+  try {
+    const s = await getSettings();
+    if (!welcomeDeps.enabled() && !s.bot.enabled && !s.playbook.enabled) return;
+    const gate = await firstContactGate(lead);
+    if (!gate.ok) {
+      console.log(`[vendiora wa] ${lead.id}: primo contatto rimandato (${gate.reason})`);
+      return;
+    }
+  } catch (e) {
+    console.error("[vendiora wa] controlli non riusciti, primo contatto rimandato:", e instanceof Error ? e.message : e);
+    return;
+  }
   // Welcome kit (welcome + confirmation + PDF guide) for the VendiOra Meta campaign; independent from the bot/playbook below
   await sendWelcomeKit(lead).catch(() => {});
   try {
@@ -96,7 +112,7 @@ export async function onNewLead(lead: Lead): Promise<void> {
   }
 }
 
-async function handoff(bot: BotSettings, lead: Lead, conv: Conversation, title: string, body: string) {
+async function handoff(bot: BotSettings, lead: Lead, conv: Conversation | null, title: string, body: string) {
   const ids = bot.handoffUserIds;
   const url = `${APP_URL}/leads/${lead.id}`;
   await sendPush({ title, body, url, tag: `wa-${lead.id}` }, ids.length ? ids : undefined).catch(() => 0);
@@ -106,6 +122,32 @@ async function handoff(bot: BotSettings, lead: Lead, conv: Conversation, title: 
     }).catch((e) => console.error("[vendiora notify]", e));
   }
   void conv;
+}
+
+const STOP_REPLY = "Va bene, non ti scrivo più su WhatsApp. Se cambi idea, scrivimi pure qui. 🙂";
+
+/** The lead wrote STOP: mark every lead with this number, freeze the bot, say it once, tell the team */
+async function optOut(m: InboundMessage, phoneE164: string | null, conv: Conversation | null, leadId: string | null, at: string): Promise<{ handled: string }> {
+  if (!phoneE164) return { handled: "stop-unknown-number" };
+  if (await isOptedOut(phoneE164)) return { handled: "stop-repeated" };
+  const ids = new Set<string>((await findLeadsByPhone(phoneE164)).map((l) => l.id));
+  if (leadId) ids.add(leadId);
+  if (!ids.size) return { handled: "stop-no-lead" }; // not a lead: nothing to mark, and no promise we cannot keep
+  for (const id of ids) await markOptedOut(id, m.text).catch((e) => console.error("[vendiora stop]", e));
+  const mainId = leadId ?? [...ids][0] ?? null;
+  const c = conv ?? (mainId ? await getConversationByLead(mainId) : null);
+  if (mainId) {
+    await saveConversation({
+      id: c?.id, leadId: mainId, phoneE164,
+      chatIds: c?.chatIds?.length ? c.chatIds : [m.chatId],
+      state: "fermo", step: c?.step ?? 0, answers: c?.answers ?? [],
+      lastInboundAt: at, handoffAt: c?.handoffAt ?? at,
+    }).catch((e) => console.error("[vendiora stop]", e));
+  }
+  await sendAndLog(phoneE164, STOP_REPLY, mainId, "bot").catch(() => {});
+  const lead = mainId ? await getLead(mainId) : null;
+  if (lead) await handoff((await getSettings()).bot, lead, c, `${lead.name} ha scritto STOP`, "Non scrivergli più su WhatsApp: se serve, chiamalo.");
+  return { handled: "stop" };
 }
 
 export interface InboundMessage {
@@ -147,6 +189,9 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
       if (r) return { handled: r };
     }
   }
+  // STOP from a lead (clients answering their check-in were handled above): no more automatic WhatsApp to this number;
+  // the team is told and can still phone. Before the next line, so it also works after the welcome kit (no conversation yet).
+  if (isOptOutText(m.text)) return optOut(m, phoneE164, conv, leadId, at);
   if (!conv || !leadId) return { handled: leadId ? "logged-no-bot" : "unknown-number" };
   if (!conv.chatIds.includes(m.chatId)) conv.chatIds.push(m.chatId);
 
@@ -206,6 +251,7 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
 /** A person writes from the CRM: send, log, stop the bot for this lead */
 export async function sendFromCrm(lead: Lead, text: string, actorName: string) {
   if (!lead.phoneE164) throw new Error("Il lead non ha un numero di telefono valido");
+  if (await isOptedOut(lead.phoneE164)) throw new Error("Il lead ha scritto STOP: non si può scrivergli su WhatsApp");
   const r = await sendAndLog(lead.phoneE164, text, lead.id, actorName);
   const conv = await getConversationByLead(lead.id);
   const now = new Date().toISOString();

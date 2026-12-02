@@ -350,6 +350,11 @@ export async function latestMessages(max = 300): Promise<WaMessage[]> {
   return (res.documents as Doc[]).map(toMessage);
 }
 
+/** Messages created since an instant, newest first. `$createdAt` is always indexed, so no schema change is needed. */
+export async function listMessagesSince(sinceIso: string, max = 1000): Promise<WaMessage[]> {
+  return (await listAll(VD.messages, [Query.greaterThanEqual("$createdAt", sinceIso), Query.orderDesc("$createdAt")], max)).map(toMessage);
+}
+
 // ---------------------------------------------------------------------------
 // Bot conversations (one per lead)
 // ---------------------------------------------------------------------------

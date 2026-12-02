@@ -473,16 +473,16 @@ export interface VendioraSettings {
 export const DEFAULT_SETTINGS: VendioraSettings = {
   bot: {
     enabled: false,
+    // The Meta form already asked: goal, starting point, when to start, time per week. The bot only asks what the form cannot
+    // (the budget is not allowed in the Meta form) and says it is automatic; STOP is understood (see wa-rules.ts).
     greeting:
-      "Ciao {nome}! 👋 Sono l'assistente di VendiOra. Abbiamo ricevuto la tua richiesta per il percorso «Store Shopify in 7 giorni + coach per 90 giorni».\n\nTi faccio {n} domande veloci, così {referente} arriva alla call già preparato.",
+      "Ciao {nome}! 👋 Sono l'assistente automatico di VendiOra. Per far arrivare {referente} alla call già preparato ti faccio {n} domande veloci.\n\nSe preferisci non essere scritto qui, rispondi STOP.",
     questions: [
-      "Hai già un prodotto o un'idea di cosa vendere? Raccontamelo in due righe.",
-      "Hai mai venduto online o aperto uno store prima d'ora?",
+      "Hai già in mente cosa vorresti vendere? Raccontamelo in due righe.",
       "Quanto pensi di poter investire per partire, tra percorso e pubblicità? (meno di 2.000 €, 2.000–5.000 €, oltre 5.000 €)",
-      "Entro quando vorresti avere il tuo store online?",
     ],
     closing:
-      "Perfetto {nome}, grazie! Il prossimo passo è una call conoscitiva gratuita con {referente}: scegli tu giorno e orario qui 👉 {link}\n\nSe preferisci, scrivimi pure quando sei disponibile e ti ricontatta lui.",
+      "Perfetto {nome}, grazie! Il prossimo passo è una call conoscitiva gratuita con {referente}: scegli tu giorno e orario qui 👉 {link}\n\nSe preferisci, scrivimi pure quando sei disponibile e ti ricontatta lui. Per non ricevere altri messaggi rispondi STOP.",
     calendlyUrl: "",
     coachingBookingUrl: "",
     handoffUserIds: [],

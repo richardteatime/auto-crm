@@ -61,6 +61,10 @@ export async function register() {
       try {
         const { vendioraEnabled } = await import("@/lib/roles");
         if (!vendioraEnabled()) return;
+        // First contacts held back (night, daily cap: see wa-guard.ts) go out when the window opens
+        const { runFirstContactQueue } = await import("@/lib/vendiora/wa-guard");
+        const q = await runFirstContactQueue().catch((e) => { console.error("[vendiora wa queue]", e instanceof Error ? e.message : e); return null; });
+        if (q?.sent) console.log(`[vendiora wa queue] sent=${q.sent} waiting=${q.waiting}`);
         const { getSettings } = await import("@/lib/vendiora/db");
         if ((await getSettings()).playbook.enabled) {
           // Playbook on: it replaces the simple automations (same moments, more steps)
