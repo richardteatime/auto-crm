@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { addLeadEvent, findLeadsByPhone, listLeadEvents } from "@/lib/db/leads";
 import { addMessage } from "@/lib/vendiora/db";
-import { isWaOffline, waConfigured, waSend, waSendDocument } from "@/lib/vendiora/wa";
+import { isWaUnsent, waConfigured, waSend, waSendDocument } from "@/lib/vendiora/wa";
 import type { Lead } from "@/lib/leads/types";
 
 export const GUIDE_FILE = "VendiOra_Guida_ai_percorsi.pdf";
@@ -100,8 +100,8 @@ export async function sendWelcomeKit(lead: Lead, deps: WelcomeDeps = defaultDeps
     return { sent: true, ...(guideError ? { reason: `guida non inviata: ${guideError}` } : {}) };
   } catch (e) {
     console.error("[vendiora welcome]", msg(e));
-    // number not connected: nothing left, so no "already tried" note and the queue sends it later
-    if (isWaOffline(e)) return { sent: false, reason: msg(e), offline: true };
+    // number not connected or gateway never reached: nothing left, so no "already tried" note and the queue sends it later
+    if (isWaUnsent(e)) return { sent: false, reason: msg(e), offline: true };
     await note(`${WELCOME_EVENT_PREFIX} NON inviato (${msg(e)})`);
     return { sent: false, reason: msg(e) };
   }

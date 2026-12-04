@@ -39,11 +39,37 @@ export async function waAction(action: "connect" | "logout"): Promise<WaStatus> 
 }
 
 export class WaSendError extends Error {
-  constructor(message: string, public code: number) { super(message); }
+  constructor(message: string, public code: number, public fromProxy = false) { super(message); }
 }
+
+/** The gateway always says why it refused in `error`: a failed answer without it comes from the proxy in front of it */
+const sendFailure = (status: number, error?: string) => new WaSendError(error || `Invio fallito (${status})`, status, !error);
 
 /** The gateway refused before sending anything because the number is not connected (409): safe to try again later */
 export const isWaOffline = (e: unknown): boolean => e instanceof WaSendError && e.code === 409;
+
+type NetError = { code?: string; syscall?: string; errors?: NetError[] };
+
+/** The connection to the gateway never opened. Node's fetch puts the reason in `cause`, one per address in `cause.errors` */
+function neverConnected(e: unknown): boolean {
+  const cause = e instanceof Error ? (e.cause as NetError | undefined) : undefined;
+  if (!cause) return false;
+  return (cause.errors?.length ? cause.errors : [cause]).every(
+    (c) => c.syscall === "connect" || c.syscall === "getaddrinfo" || c.code === "UND_ERR_CONNECT_TIMEOUT",
+  );
+}
+
+/**
+ * True only when it is certain that nothing was sent, so trying again cannot send it twice: the number is not
+ * connected (409), the proxy had no gateway to pass the request to (its own 503 or 404), or the connection never
+ * opened. Everything else is final: after a timeout or a dropped connection the message may have left, and the
+ * gateway's own 503 (number check failed) can repeat while the number looks connected, so the queue would loop on it.
+ */
+export function isWaUnsent(e: unknown): boolean {
+  if (isWaOffline(e)) return true;
+  if (e instanceof WaSendError) return e.fromProxy && (e.code === 503 || e.code === 404);
+  return neverConnected(e);
+}
 
 export async function waSend(phoneE164: string, text: string): Promise<{ chatId: string; lid: string | null; id: string | null }> {
   if (!waConfigured()) throw new WaSendError("WhatsApp non è configurato", 503);
@@ -51,7 +77,7 @@ export async function waSend(phoneE164: string, text: string): Promise<{ chatId:
     method: "POST",
     body: JSON.stringify({ phone: phoneE164, text }),
   });
-  if (r.status !== 200 || !r.data.ok) throw new WaSendError(r.data.error || `Invio fallito (${r.status})`, r.status);
+  if (r.status !== 200 || !r.data.ok) throw sendFailure(r.status, r.data.error);
   return { chatId: r.data.chatId!, lid: r.data.lid ?? null, id: r.data.id ?? null };
 }
 
@@ -71,7 +97,7 @@ export async function waSendDocument(
       caption: doc.caption ?? "",
     }),
   });
-  if (r.status !== 200 || !r.data.ok) throw new WaSendError(r.data.error || `Invio fallito (${r.status})`, r.status);
+  if (r.status !== 200 || !r.data.ok) throw sendFailure(r.status, r.data.error);
   return { chatId: r.data.chatId!, lid: r.data.lid ?? null, id: r.data.id ?? null };
 }
 
