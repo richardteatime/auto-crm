@@ -107,10 +107,10 @@ export async function ingestLead(
     await sendLeadAck(result.lead).catch((e) => console.error("[lead ack]", e));
   }
   if (opts.notify !== false && line !== "sito") {
-    // Vendiora: WhatsApp bot / playbook contacts the lead right away (no-op when off).
+    // Vendiora: the WhatsApp welcome / bot contacts the lead the moment it arrives, at any hour (no-op when off).
     // Website leads are SarconX's (Matteo): VendiOra never writes to them.
     // (fire and forget: the intake answers immediately, the server process keeps running)
-    if (vendioraEnabled()) void import("@/lib/vendiora/bot").then(({ onNewLead }) => onNewLead(result.lead));
+    if (vendioraEnabled()) void import("@/lib/vendiora/bot").then(({ onNewLead }) => onNewLead(result.lead, { onArrival: true }));
   }
   return result;
 }

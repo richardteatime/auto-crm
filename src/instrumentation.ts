@@ -61,7 +61,7 @@ export async function register() {
       try {
         const { vendioraEnabled } = await import("@/lib/roles");
         if (!vendioraEnabled()) return;
-        // First contacts held back (night, daily cap: see wa-guard.ts) go out when the window opens
+        // First contacts that were held back (see wa-guard.ts) go out here, never at night
         const { runFirstContactQueue } = await import("@/lib/vendiora/wa-guard");
         const q = await runFirstContactQueue().catch((e) => { console.error("[vendiora wa queue]", e instanceof Error ? e.message : e); return null; });
         if (q?.sent) console.log(`[vendiora wa queue] sent=${q.sent} waiting=${q.waiting}`);

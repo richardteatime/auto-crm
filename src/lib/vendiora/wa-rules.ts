@@ -1,6 +1,6 @@
 // Vendiora WhatsApp: pure rules (no imports, so they can be tested on their own).
-// The dedicated number runs on an unofficial gateway (Baileys): WhatsApp can block it. So every automatic
-// first contact respects quiet hours and a daily cap, and a lead who writes STOP is never written to again.
+// The dedicated number runs on an unofficial gateway (Baileys): WhatsApp can block it. So automatic first
+// contacts have a daily cap, delayed ones also respect quiet hours, and a lead who writes STOP is never written to again.
 
 const TZ = "Europe/Rome";
 
@@ -76,6 +76,33 @@ export function romeMidnight(now: Date): Date {
     if (q.y === p.y && q.m === p.m && q.d === p.d && q.hour === 0 && q.minute === 0) return c;
   }
   return new Date(asUtc - 3600_000);
+}
+
+/** Why an automatic first contact does not go out now */
+export const HOLD = {
+  night: "fuori orario",
+  stop: "ha scritto STOP",
+  cap: "tetto giornaliero raggiunto",
+} as const;
+
+export type Gate = { ok: true } | { ok: false; reason: (typeof HOLD)[keyof typeof HOLD] };
+
+export interface FirstContactChecks {
+  quiet: () => boolean;
+  optedOut: () => Promise<boolean>;
+  capReached: () => Promise<boolean>;
+}
+
+/**
+ * May the first automatic message go out now? A lead that has just arrived (onArrival) is answered at once, at any
+ * hour: they have just asked to be contacted. Quiet hours only hold the delayed sends (the queue).
+ * STOP and the daily cap always apply.
+ */
+export async function decideFirstContact(c: FirstContactChecks, onArrival: boolean): Promise<Gate> {
+  if (!onArrival && c.quiet()) return { ok: false, reason: HOLD.night };
+  if (await c.optedOut()) return { ok: false, reason: HOLD.stop };
+  if (await c.capReached()) return { ok: false, reason: HOLD.cap };
+  return { ok: true };
 }
 
 /** Leads (phone numbers) that got an automatic message: the welcome kit or the bot */

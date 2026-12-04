@@ -73,14 +73,17 @@ export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}
   return { started: true };
 }
 
-/** Called right after a lead arrives: never throws (intake must not fail because of WhatsApp) */
-export async function onNewLead(lead: Lead): Promise<void> {
-  // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (quiet hours, daily cap, STOP):
-  // a held lead is picked up later by runFirstContactQueue (wa-guard.ts). An error in the checks also means "not now".
+/**
+ * Called by the intake right after a lead arrives (onArrival), and by the queue for a held one (wa-guard.ts).
+ * Never throws (intake must not fail because of WhatsApp)
+ */
+export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}): Promise<void> {
+  // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (STOP, daily cap, quiet hours
+  // for held leads): a held lead is picked up later by runFirstContactQueue. An error in the checks also means "not now".
   try {
     const s = await getSettings();
     if (!welcomeDeps.enabled() && !s.bot.enabled && !s.playbook.enabled) return;
-    const gate = await firstContactGate(lead);
+    const gate = await firstContactGate(lead, new Date(), opts);
     if (!gate.ok) {
       console.log(`[vendiora wa] ${lead.id}: primo contatto rimandato (${gate.reason})`);
       return;

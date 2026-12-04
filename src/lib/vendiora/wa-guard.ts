@@ -1,7 +1,8 @@
 // Vendiora WhatsApp: guard for every AUTOMATIC first contact (welcome kit and bot).
 // - STOP: a lead who wrote STOP is never contacted again on WhatsApp (the team can still phone).
-// - Quiet hours: no first contact at night (Europe/Rome, default 08:30–21:00). The lead waits in a queue
-//   until the morning: the Vendiora check (every 2 minutes, see instrumentation.ts) sends it then.
+// - A lead that has just arrived is written to at once, at any hour: they have just asked to be contacted.
+// - Quiet hours: a first contact that was held back is never sent at night (Europe/Rome, default 08:30–21:00).
+//   The Vendiora check (every 2 minutes, see instrumentation.ts) sends it when the window is open.
 // - Daily cap: at most WA_DAILY_FIRST_CONTACTS new leads contacted per day (default 40), to protect the number.
 // Replies inside a conversation the lead started are not first contacts: they are never held back.
 // Any error in the checks means "not now" (fail closed): a held message can be sent later, a ban cannot be undone.
@@ -9,7 +10,7 @@ import { addLeadEvent, findLeadsByPhone, listLeadEvents, listLeads } from "@/lib
 import { getConversationByLead, getSettings, listMessagesSince } from "@/lib/vendiora/db";
 import { waConfigured } from "@/lib/vendiora/wa";
 import { WELCOME_EVENT_PREFIX, isVendioraCampaignLead } from "@/lib/vendiora/welcome";
-import { distinctContacts, isQuietHours, romeMidnight } from "@/lib/vendiora/wa-rules";
+import { HOLD, decideFirstContact, distinctContacts, isQuietHours, romeMidnight, type Gate } from "@/lib/vendiora/wa-rules";
 import type { Lead } from "@/lib/leads/types";
 
 /** Every lead event written when a lead asks to stop starts with this text: it is also the opt-out marker */
@@ -47,19 +48,22 @@ export async function markOptedOut(leadId: string, text: string): Promise<void> 
   });
 }
 
-export type Gate = { ok: true } | { ok: false; reason: string };
-
-export async function firstContactGate(lead: Pick<Lead, "phoneE164">, now: Date = new Date()): Promise<Gate> {
-  if (quietNow(now)) return { ok: false, reason: "fuori orario" };
-  if (await isOptedOut(lead.phoneE164)) return { ok: false, reason: "ha scritto STOP" };
-  if ((await contactedToday(now)) >= dailyCap()) return { ok: false, reason: "tetto giornaliero raggiunto" };
-  return { ok: true };
+/** onArrival: only the intake passes it, for a lead that has just come in (see decideFirstContact) */
+export function firstContactGate(lead: Pick<Lead, "phoneE164">, now: Date = new Date(), opts: { onArrival?: boolean } = {}): Promise<Gate> {
+  return decideFirstContact(
+    {
+      quiet: () => quietNow(now),
+      optedOut: () => isOptedOut(lead.phoneE164),
+      capReached: async () => (await contactedToday(now)) >= dailyCap(),
+    },
+    opts.onArrival === true,
+  );
 }
 
 const ts = (iso: string) => Date.parse(iso) || 0;
 
 /**
- * Leads of the VendiOra campaign that arrived while sending was held back (night, daily cap): send them now.
+ * Leads of the VendiOra campaign whose first contact was held back (daily cap): send them now, never at night.
  * Called by the Vendiora check, every 2 minutes. At most `max` per run, so the first contacts are spread out.
  */
 export async function runFirstContactQueue(max = 3, now: Date = new Date()): Promise<{ sent: number; waiting: number }> {
@@ -82,9 +86,9 @@ export async function runFirstContactQueue(max = 3, now: Date = new Date()): Pro
     if (await getConversationByLead(lead.id)) continue;
     const gate = await firstContactGate(lead, now);
     if (!gate.ok) {
-      if (gate.reason === "ha scritto STOP") continue;
+      if (gate.reason === HOLD.stop) continue;
       waiting++;
-      if (gate.reason.startsWith("tetto")) break;
+      if (gate.reason === HOLD.cap) break;
       continue;
     }
     const { onNewLead } = await import("@/lib/vendiora/bot");

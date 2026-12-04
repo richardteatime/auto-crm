@@ -1,9 +1,10 @@
-// Prove delle regole pure del bot WhatsApp (STOP, orari di silenzio, conteggio): node scripts/test-wa-rules.mts
+// Prove delle regole pure del bot WhatsApp (STOP, orari di silenzio, conteggio, quando parte il primo contatto): node scripts/test-wa-rules.mts
 import assert from "node:assert/strict";
-import { distinctContacts, isOptOutText, isQuietHours, normalizeText, romeMidnight, parseHm } from "../src/lib/vendiora/wa-rules.ts";
+import { HOLD, decideFirstContact, distinctContacts, isOptOutText, isQuietHours, normalizeText, romeMidnight, parseHm } from "../src/lib/vendiora/wa-rules.ts";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("ok ", name); };
+const okAsync = async (name: string, fn: () => Promise<void>) => { await fn(); n++; console.log("ok ", name); };
 
 ok("normalizeText toglie accenti e segni", () => {
   assert.equal(normalizeText("  Più CHIARO, grazie!! "), "piu chiaro grazie");
@@ -72,6 +73,26 @@ ok("conteggio dei lead contattati", () => {
     m("out", "welcome", null),                  // senza numero: non conta
   ]), 2);
   assert.equal(distinctContacts([]), 0);
+});
+
+const checks = (c: { quiet?: boolean; stop?: boolean; cap?: boolean } = {}) => ({
+  quiet: () => !!c.quiet,
+  optedOut: async () => !!c.stop,
+  capReached: async () => !!c.cap,
+});
+
+await okAsync("un lead appena arrivato parte subito, anche di notte", async () => {
+  assert.deepEqual(await decideFirstContact(checks({ quiet: true }), true), { ok: true });
+});
+
+await okAsync("un invio rimandato non parte di notte", async () => {
+  assert.deepEqual(await decideFirstContact(checks({ quiet: true }), false), { ok: false, reason: HOLD.night });
+  assert.deepEqual(await decideFirstContact(checks(), false), { ok: true });
+});
+
+await okAsync("STOP e tetto giornaliero valgono anche all'arrivo", async () => {
+  assert.deepEqual(await decideFirstContact(checks({ quiet: true, stop: true }), true), { ok: false, reason: HOLD.stop });
+  assert.deepEqual(await decideFirstContact(checks({ cap: true }), true), { ok: false, reason: HOLD.cap });
 });
 
 console.log(`\n${n} gruppi di prove superati`);
