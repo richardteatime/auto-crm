@@ -1,6 +1,7 @@
 // Vendiora WhatsApp: guard for every AUTOMATIC first contact (welcome kit and bot).
 // - STOP: a lead who wrote STOP is never contacted again on WhatsApp (the team can still phone).
 // - A lead that has just arrived is written to at once, at any hour: they have just asked to be contacted.
+// - Number not connected: nothing is marked as tried, the lead waits and is written to once the number is back.
 // - Quiet hours: a first contact that was held back is never sent at night (Europe/Rome, default 08:30–21:00).
 //   The Vendiora check (every 2 minutes, see instrumentation.ts) sends it when the window is open.
 // - Daily cap: at most WA_DAILY_FIRST_CONTACTS new leads contacted per day (default 40), to protect the number.
@@ -8,7 +9,7 @@
 // Any error in the checks means "not now" (fail closed): a held message can be sent later, a ban cannot be undone.
 import { addLeadEvent, findLeadsByPhone, listLeadEvents, listLeads } from "@/lib/db/leads";
 import { getConversationByLead, getSettings, listMessagesSince } from "@/lib/vendiora/db";
-import { waConfigured } from "@/lib/vendiora/wa";
+import { waConfigured, waStatus } from "@/lib/vendiora/wa";
 import { WELCOME_EVENT_PREFIX, isVendioraCampaignLead } from "@/lib/vendiora/welcome";
 import { HOLD, decideFirstContact, distinctContacts, isQuietHours, romeMidnight, type Gate } from "@/lib/vendiora/wa-rules";
 import type { Lead } from "@/lib/leads/types";
@@ -48,12 +49,25 @@ export async function markOptedOut(leadId: string, text: string): Promise<void> 
   });
 }
 
+/** Lead card note for a first contact that waits for the number. Not in ATTEMPT_PREFIXES: the queue still sends it */
+export const WA_WAITING_NOTE =
+  "WhatsApp: in attesa, il numero non è collegato. Il messaggio parte da solo quando torna collegato (tra le 8:30 e le 21, entro 20 ore dall'arrivo)";
+
+export async function markWaiting(leadId: string): Promise<void> {
+  await addLeadEvent({
+    leadId, type: "note", outcome: null, fromStatus: null, toStatus: null,
+    note: WA_WAITING_NOTE, actorId: null, actorName: "Bot WhatsApp",
+  });
+}
+
 /** onArrival: only the intake passes it, for a lead that has just come in (see decideFirstContact) */
 export function firstContactGate(lead: Pick<Lead, "phoneE164">, now: Date = new Date(), opts: { onArrival?: boolean } = {}): Promise<Gate> {
   return decideFirstContact(
     {
       quiet: () => quietNow(now),
       optedOut: () => isOptedOut(lead.phoneE164),
+      // without a number or a gateway there is nothing to wait for: the welcome kit says why nothing goes out
+      connected: async () => !lead.phoneE164 || !waConfigured() || (await waStatus()).status === "connected",
       capReached: async () => (await contactedToday(now)) >= dailyCap(),
     },
     opts.onArrival === true,
@@ -63,7 +77,8 @@ export function firstContactGate(lead: Pick<Lead, "phoneE164">, now: Date = new 
 const ts = (iso: string) => Date.parse(iso) || 0;
 
 /**
- * Leads of the VendiOra campaign whose first contact was held back (daily cap): send them now, never at night.
+ * Leads of the VendiOra campaign whose first contact was held back (daily cap, number not connected): send them now,
+ * never at night.
  * Called by the Vendiora check, every 2 minutes. At most `max` per run, so the first contacts are spread out.
  */
 export async function runFirstContactQueue(max = 3, now: Date = new Date()): Promise<{ sent: number; waiting: number }> {
@@ -88,7 +103,7 @@ export async function runFirstContactQueue(max = 3, now: Date = new Date()): Pro
     if (!gate.ok) {
       if (gate.reason === HOLD.stop) continue;
       waiting++;
-      if (gate.reason === HOLD.cap) break;
+      if (gate.reason === HOLD.cap || gate.reason === HOLD.offline) break; // the same for every lead after this one
       continue;
     }
     const { onNewLead } = await import("@/lib/vendiora/bot");

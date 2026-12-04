@@ -75,9 +75,10 @@ ok("conteggio dei lead contattati", () => {
   assert.equal(distinctContacts([]), 0);
 });
 
-const checks = (c: { quiet?: boolean; stop?: boolean; cap?: boolean } = {}) => ({
+const checks = (c: { quiet?: boolean; stop?: boolean; offline?: boolean; cap?: boolean } = {}) => ({
   quiet: () => !!c.quiet,
   optedOut: async () => !!c.stop,
+  connected: async () => !c.offline,
   capReached: async () => !!c.cap,
 });
 
@@ -93,6 +94,12 @@ await okAsync("un invio rimandato non parte di notte", async () => {
 await okAsync("STOP e tetto giornaliero valgono anche all'arrivo", async () => {
   assert.deepEqual(await decideFirstContact(checks({ quiet: true, stop: true }), true), { ok: false, reason: HOLD.stop });
   assert.deepEqual(await decideFirstContact(checks({ cap: true }), true), { ok: false, reason: HOLD.cap });
+});
+
+await okAsync("numero scollegato: il lead aspetta, all'arrivo e in coda", async () => {
+  assert.deepEqual(await decideFirstContact(checks({ offline: true }), true), { ok: false, reason: HOLD.offline });
+  assert.deepEqual(await decideFirstContact(checks({ offline: true }), false), { ok: false, reason: HOLD.offline });
+  assert.deepEqual(await decideFirstContact(checks({ offline: true, stop: true }), true), { ok: false, reason: HOLD.stop });
 });
 
 console.log(`\n${n} gruppi di prove superati`);

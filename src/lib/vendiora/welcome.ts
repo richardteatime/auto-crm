@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { addLeadEvent, findLeadsByPhone, listLeadEvents } from "@/lib/db/leads";
 import { addMessage } from "@/lib/vendiora/db";
-import { waConfigured, waSend, waSendDocument } from "@/lib/vendiora/wa";
+import { isWaOffline, waConfigured, waSend, waSendDocument } from "@/lib/vendiora/wa";
 import type { Lead } from "@/lib/leads/types";
 
 export const GUIDE_FILE = "VendiOra_Guida_ai_percorsi.pdf";
@@ -64,7 +64,7 @@ export const defaultDeps: WelcomeDeps = {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "errore");
 
-export async function sendWelcomeKit(lead: Lead, deps: WelcomeDeps = defaultDeps): Promise<{ sent: boolean; reason?: string }> {
+export async function sendWelcomeKit(lead: Lead, deps: WelcomeDeps = defaultDeps): Promise<{ sent: boolean; reason?: string; offline?: boolean }> {
   if (!deps.enabled()) return { sent: false, reason: "benvenuto spento" };
   if (!isVendioraCampaignLead(lead)) return { sent: false, reason: "non è una lead della campagna VendiOra" };
   const note = (text: string) =>
@@ -99,6 +99,8 @@ export async function sendWelcomeKit(lead: Lead, deps: WelcomeDeps = defaultDeps
     return { sent: true, ...(guideError ? { reason: `guida non inviata: ${guideError}` } : {}) };
   } catch (e) {
     console.error("[vendiora welcome]", msg(e));
+    // number not connected: nothing left, so no "already tried" note and the queue sends it later
+    if (isWaOffline(e)) return { sent: false, reason: msg(e), offline: true };
     await note(`${WELCOME_EVENT_PREFIX} NON inviato (${msg(e)})`);
     return { sent: false, reason: msg(e) };
   }

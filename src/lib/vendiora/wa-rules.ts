@@ -82,6 +82,7 @@ export function romeMidnight(now: Date): Date {
 export const HOLD = {
   night: "fuori orario",
   stop: "ha scritto STOP",
+  offline: "WhatsApp non collegato",
   cap: "tetto giornaliero raggiunto",
 } as const;
 
@@ -90,17 +91,20 @@ export type Gate = { ok: true } | { ok: false; reason: (typeof HOLD)[keyof typeo
 export interface FirstContactChecks {
   quiet: () => boolean;
   optedOut: () => Promise<boolean>;
+  /** false = the message cannot leave now because the number is not connected */
+  connected: () => Promise<boolean>;
   capReached: () => Promise<boolean>;
 }
 
 /**
  * May the first automatic message go out now? A lead that has just arrived (onArrival) is answered at once, at any
  * hour: they have just asked to be contacted. Quiet hours only hold the delayed sends (the queue).
- * STOP and the daily cap always apply.
+ * STOP, a disconnected number and the daily cap always apply.
  */
 export async function decideFirstContact(c: FirstContactChecks, onArrival: boolean): Promise<Gate> {
   if (!onArrival && c.quiet()) return { ok: false, reason: HOLD.night };
   if (await c.optedOut()) return { ok: false, reason: HOLD.stop };
+  if (!(await c.connected())) return { ok: false, reason: HOLD.offline };
   if (await c.capReached()) return { ok: false, reason: HOLD.cap };
   return { ok: true };
 }

@@ -42,6 +42,9 @@ export class WaSendError extends Error {
   constructor(message: string, public code: number) { super(message); }
 }
 
+/** The gateway refused before sending anything because the number is not connected (409): safe to try again later */
+export const isWaOffline = (e: unknown): boolean => e instanceof WaSendError && e.code === 409;
+
 export async function waSend(phoneE164: string, text: string): Promise<{ chatId: string; lid: string | null; id: string | null }> {
   if (!waConfigured()) throw new WaSendError("WhatsApp non è configurato", 503);
   const r = await call<{ ok?: boolean; chatId?: string; lid?: string | null; id?: string | null; error?: string }>("/send", {

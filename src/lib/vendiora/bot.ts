@@ -8,10 +8,10 @@ import type { Lead } from "@/lib/leads/types";
 import {
   addMessage, findConversation, getConversationByLead, getSettings, saveConversation,
 } from "@/lib/vendiora/db";
-import { waConfigured, waSend } from "@/lib/vendiora/wa";
-import { defaultDeps as welcomeDeps, sendWelcomeKit } from "@/lib/vendiora/welcome";
-import { firstContactGate, isOptedOut, markOptedOut } from "@/lib/vendiora/wa-guard";
-import { isOptOutText } from "@/lib/vendiora/wa-rules";
+import { isWaOffline, waConfigured, waSend } from "@/lib/vendiora/wa";
+import { defaultDeps as welcomeDeps, isVendioraCampaignLead, sendWelcomeKit } from "@/lib/vendiora/welcome";
+import { firstContactGate, isOptedOut, markOptedOut, markWaiting } from "@/lib/vendiora/wa-guard";
+import { HOLD, isOptOutText } from "@/lib/vendiora/wa-rules";
 import { fillTemplate, type BotSettings, type Conversation } from "@/lib/vendiora/types";
 
 const firstName = (name: string) => (name || "").trim().split(/\s+/)[0] || "";
@@ -78,14 +78,19 @@ export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}
  * Never throws (intake must not fail because of WhatsApp)
  */
 export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}): Promise<void> {
-  // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (STOP, daily cap, quiet hours
-  // for held leads): a held lead is picked up later by runFirstContactQueue. An error in the checks also means "not now".
+  // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (STOP, number connected, daily
+  // cap, quiet hours for held leads): a held lead is picked up later by runFirstContactQueue. An error also means "not now".
+  // Number not connected: the lead card says so once, at arrival (the queue retries every 2 minutes and writes nothing)
+  const noteWaiting = async () => {
+    if (opts.onArrival && isVendioraCampaignLead(lead)) await markWaiting(lead.id).catch(() => {});
+  };
   try {
     const s = await getSettings();
     if (!welcomeDeps.enabled() && !s.bot.enabled && !s.playbook.enabled) return;
     const gate = await firstContactGate(lead, new Date(), opts);
     if (!gate.ok) {
       console.log(`[vendiora wa] ${lead.id}: primo contatto rimandato (${gate.reason})`);
+      if (gate.reason === HOLD.offline) await noteWaiting();
       return;
     }
   } catch (e) {
@@ -93,7 +98,8 @@ export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}):
     return;
   }
   // Welcome kit (welcome + confirmation + PDF guide) for the VendiOra Meta campaign; independent from the bot/playbook below
-  await sendWelcomeKit(lead).catch(() => {});
+  const welcome = await sendWelcomeKit(lead).catch(() => null);
+  if (welcome?.offline) return noteWaiting(); // the number dropped between the check and the send
   try {
     const s = await getSettings();
     if (s.playbook.enabled) {
@@ -108,6 +114,7 @@ export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}):
     if (!r.started && r.reason !== "bot spento") console.log(`[vendiora bot] ${lead.id}: ${r.reason}`);
   } catch (e) {
     console.error("[vendiora bot]", e instanceof Error ? e.message : e);
+    if (isWaOffline(e) && !welcome?.sent) return noteWaiting(); // nothing has left yet: not an attempt
     await addLeadEvent({
       leadId: lead.id, type: "note", outcome: null, fromStatus: null, toStatus: null,
       note: `WhatsApp: primo messaggio NON inviato (${e instanceof Error ? e.message : "errore"})`, actorId: null, actorName: "Bot WhatsApp",
