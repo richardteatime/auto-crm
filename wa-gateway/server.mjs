@@ -41,8 +41,11 @@ function setState(s) {
   log.info({ status: state.status, reason: state.reason, phone: state.phone }, "stato WhatsApp");
 }
 
-const registered = () => {
-  try { return JSON.parse(readFileSync(join(SESSION, "creds.json"), "utf8")).registered === true; } catch { return false; }
+// Sessione gia' collegata a un telefono. Si guarda `me`, come fa Baileys per scegliere tra accesso e nuovo QR:
+// `registered` diventa true solo col collegamento a codice, col QR resta false.
+const paired = (creds) => Boolean(creds?.me?.id);
+const savedCreds = () => {
+  try { return JSON.parse(readFileSync(join(SESSION, "creds.json"), "utf8")); } catch { return null; }
 };
 
 const digits = (s) => String(s || "").replace(/\D/g, "");
@@ -87,7 +90,7 @@ async function open() {
       retries = 0;
       setState({ status: "connected", reason: null, qr: null, phone: phoneOfJid((s.user?.id || "").replace(/:\d+@/, "@")) || digits((s.user?.id || "").split(":")[0]) });
     }
-    if (u.connection === "close") onClose(s, u.lastDisconnect?.error?.output?.statusCode);
+    if (u.connection === "close") onClose(s, u.lastDisconnect?.error?.output?.statusCode, auth.creds);
   });
   s.ev.on("messages.upsert", async ({ messages, type }) => {
     for (const m of messages) {
@@ -96,18 +99,20 @@ async function open() {
   });
 }
 
-function onClose(s, code) {
+function onClose(s, code, creds) {
   if (sock !== s) return;
   sock = null;
   if (stopped) return setState({ status: "disconnected", reason: "stopped", qr: null });
-  if ([DisconnectReason.loggedOut, DisconnectReason.badSession, DisconnectReason.multideviceMismatch].includes(code)) {
+  // badSession (500) qui non c'e': in Baileys e' il codice di ripiego per errori generici del websocket e dello stream.
+  if ([DisconnectReason.loggedOut, DisconnectReason.multideviceMismatch].includes(code)) {
     rmSync(SESSION, { recursive: true, force: true });
     stopped = true;
     return setState({ status: "logged_out", reason: "scollegato dal telefono", qr: null, phone: null });
   }
   if (code === DisconnectReason.connectionReplaced) { stopped = true; return setState({ status: "disconnected", reason: "sessione aperta altrove", qr: null }); }
   if (code === DisconnectReason.forbidden) { stopped = true; return setState({ status: "disconnected", reason: "numero bloccato o limitato da WhatsApp", qr: null }); }
-  if (code === DisconnectReason.timedOut && !registered()) { stopped = true; return setState({ status: "disconnected", reason: "QR scaduto", qr: null }); }
+  // 408 e' sia «QR scaduto» sia «rete persa»: ci si ferma solo se il QR non e' mai stato inquadrato
+  if (code === DisconnectReason.timedOut && !paired(creds)) { stopped = true; return setState({ status: "disconnected", reason: "QR scaduto", qr: null }); }
   schedule(code === DisconnectReason.restartRequired ? 300 : undefined);
 }
 
@@ -247,5 +252,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => log.info({ port: PORT }, "gateway pronto"));
-if (registered()) void start(); // sessione gia' collegata: riparte da sola
+if (paired(savedCreds())) void start(); // sessione gia' collegata: riparte da sola
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { stopped = true; try { sock?.end(undefined); } catch { /* */ } process.exit(0); });
