@@ -26,8 +26,9 @@ export function welcomeText(name: string | null | undefined): string {
   return [
     `Ciao${nome ? ` ${nome}` : ""}, benvenuto in VendiOra! 👋`,
     "Abbiamo ricevuto la tua richiesta: grazie per averci scritto.",
-    "Un nostro consulente ti contatta a breve per farti qualche domanda veloce e capire insieme se, e quale, percorso è adatto a te. Non devi prepararti nulla.",
-    "Intanto qui sotto trovi la nostra guida: chi siamo, come lavoriamo e i percorsi, con lo store online in 7 giorni.",
+    "Un nostro consulente ti contatta a breve per farti qualche domanda veloce e capire insieme se, e quale, percorso è adatto a te.",
+    "Non devi prepararti nulla.",
+    "Intanto qui sotto trovi la nostra guida: chi siamo, come lavoriamo e i percorsi, con lo store online in 7 giorni",
   ].join("\n\n");
 }
 
