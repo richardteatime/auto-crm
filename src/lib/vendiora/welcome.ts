@@ -10,6 +10,10 @@ import type { Lead } from "@/lib/leads/types";
 
 export const GUIDE_FILE = "VendiOra_Guida_ai_percorsi.pdf";
 export const GUIDE_CAPTION = "VendiOra · Guida ai percorsi";
+/** Per chi dice di avere già uno store che vende poco: percorso «Scale» (6 settimane), senza prezzi */
+export const GUIDE_SCALE_FILE = "VendiOra_Guida_Scale.pdf";
+export const GUIDE_SCALE_CAPTION = "VendiOra · Percorso Scale";
+export type WelcomeVariant = "base" | "scale";
 /** Every lead event written by this module starts with this text: it is also the "already sent" marker */
 export const WELCOME_EVENT_PREFIX = "WhatsApp: benvenuto";
 
@@ -21,14 +25,45 @@ export function welcomeFirstName(name: string | null | undefined): string {
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
-export function welcomeText(name: string | null | undefined): string {
+/** minuscolo, senza accenti, solo lettere e cifre separate da spazi: «ho_già_uno_store,_ma_vendo_poco» → «ho gia uno store ma vendo poco» */
+function plain(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * Chi nel modulo risponde «Ho già uno store, ma vendo poco» (domanda «punto di partenza» del modulo Meta;
+ * «partenza» nella landing) riceve la guida per chi ha già uno store, non quella per chi parte da zero.
+ * «Ho già un'idea di prodotto» o «da zero» NON contano.
+ */
+export function hasExistingStore(lead: Pick<Lead, "formData">): boolean {
+  if (!lead.formData) return false;
+  let data: Record<string, unknown>;
+  try {
+    const o = JSON.parse(lead.formData) as unknown;
+    if (!o || typeof o !== "object") return false;
+    data = o as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  return Object.entries(data).some(([k, v]) => {
+    if (typeof v !== "string" || !/(partenza|situazione)/.test(plain(k))) return false;
+    return /\bgia (uno |un )?(store|e commerce|ecommerce|negozio|shop)\b/.test(plain(v));
+  });
+}
+
+export function welcomeText(name: string | null | undefined, variant: WelcomeVariant = "base"): string {
   const nome = welcomeFirstName(name);
+  const scale = variant === "scale";
   return [
     `Ciao${nome ? ` ${nome}` : ""}, benvenuto in VendiOra! 👋`,
     "Abbiamo ricevuto la tua richiesta: grazie per averci scritto.",
-    "Un nostro consulente ti contatta a breve per farti qualche domanda veloce e capire insieme se, e quale, percorso è adatto a te.",
+    scale
+      ? "Un nostro consulente ti contatta a breve per guardare insieme il tuo store e capire se, e come, possiamo farlo crescere."
+      : "Un nostro consulente ti contatta a breve per farti qualche domanda veloce e capire insieme se, e quale, percorso è adatto a te.",
     "Non devi prepararti nulla.",
-    "Intanto qui sotto trovi la nostra guida: chi siamo, come lavoriamo e i percorsi, con lo store online in 7 giorni",
+    scale
+      ? "Intanto qui sotto trovi la nostra guida per chi ha già uno store: come lavoriamo e il percorso di sei settimane per farlo crescere"
+      : "Intanto qui sotto trovi la nostra guida: chi siamo, come lavoriamo e i percorsi, con lo store online in 7 giorni",
   ].join("\n\n");
 }
 
@@ -42,7 +77,7 @@ export interface WelcomeDeps {
   configured: () => boolean;
   sendText: typeof waSend;
   sendDoc: typeof waSendDocument;
-  readGuide: () => Promise<Buffer>;
+  readGuide: (file: string) => Promise<Buffer>;
   saveMessage: typeof addMessage;
   saveEvent: typeof addLeadEvent;
   otherLeadsWithPhone: (phoneE164: string) => Promise<Pick<Lead, "id">[]>;
@@ -55,7 +90,7 @@ export const defaultDeps: WelcomeDeps = {
   configured: waConfigured,
   sendText: waSend,
   sendDoc: waSendDocument,
-  readGuide: () => readFile(path.join(process.cwd(), "public", "vendiora", GUIDE_FILE)),
+  readGuide: (file) => readFile(path.join(process.cwd(), "public", "vendiora", file)),
   saveMessage: addMessage,
   saveEvent: addLeadEvent,
   otherLeadsWithPhone: findLeadsByPhone,
@@ -84,19 +119,28 @@ export async function sendWelcomeKit(lead: Lead, deps: WelcomeDeps = defaultDeps
       }
     }
 
-    const text = welcomeText(lead.name);
+    const variant: WelcomeVariant = hasExistingStore(lead) ? "scale" : "base";
+    const guideFile = variant === "scale" ? GUIDE_SCALE_FILE : GUIDE_FILE;
+    const guideCaption = variant === "scale" ? GUIDE_SCALE_CAPTION : GUIDE_CAPTION;
+    const text = welcomeText(lead.name, variant);
     const first = await deps.sendText(lead.phoneE164, text);
     await deps.saveMessage({ leadId: lead.id, clientId: null, phoneE164: lead.phoneE164, direction: "out", author: "welcome", text, waId: first.id, at: deps.now() }).catch(() => null);
 
     let guideError: string | null = null;
     try {
-      const data = await deps.readGuide();
-      const doc = await deps.sendDoc(lead.phoneE164, { data, fileName: GUIDE_FILE, mimetype: "application/pdf", caption: GUIDE_CAPTION });
-      await deps.saveMessage({ leadId: lead.id, clientId: null, phoneE164: lead.phoneE164, direction: "out", author: "welcome", text: `[Documento] ${GUIDE_FILE}`, waId: doc.id, at: deps.now() }).catch(() => null);
+      const data = await deps.readGuide(guideFile);
+      const doc = await deps.sendDoc(lead.phoneE164, { data, fileName: guideFile, mimetype: "application/pdf", caption: guideCaption });
+      await deps.saveMessage({ leadId: lead.id, clientId: null, phoneE164: lead.phoneE164, direction: "out", author: "welcome", text: `[Documento] ${guideFile}`, waId: doc.id, at: deps.now() }).catch(() => null);
     } catch (e) {
       guideError = msg(e);
     }
-    await note(guideError ? `${WELCOME_EVENT_PREFIX} inviato, guida PDF NON inviata (${guideError})` : `${WELCOME_EVENT_PREFIX} e guida PDF inviati`);
+    await note(
+      guideError
+        ? `${WELCOME_EVENT_PREFIX} inviato, guida PDF NON inviata (${guideError})`
+        : variant === "scale"
+          ? `${WELCOME_EVENT_PREFIX} e guida PDF «Scale» inviati (ha già uno store)`
+          : `${WELCOME_EVENT_PREFIX} e guida PDF inviati`,
+    );
     return { sent: true, ...(guideError ? { reason: `guida non inviata: ${guideError}` } : {}) };
   } catch (e) {
     console.error("[vendiora welcome]", msg(e));
