@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -94,13 +94,10 @@ export function LeadDetail({
   const [editOpen, setEditOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const [recallOpen, setRecallOpen] = useState(false);
-  const [notes, setNotes] = useState(serverLead.notes ?? "");
-  const [savingNotes, setSavingNotes] = useState(false);
 
   if (prevServer !== serverLead) {
     setPrevServer(serverLead);
     setLead(serverLead);
-    setNotes(serverLead.notes ?? "");
   }
 
   useEffect(() => {
@@ -134,12 +131,6 @@ export function LeadDetail({
     if (s === "perso") return setLostOpen(true);
     if (s === "da_richiamare") return setRecallOpen(true);
     await patch({ status: s }, `Stato: ${LEAD_STATUS_CONFIG[s].label}`);
-  }
-
-  async function saveNotes() {
-    setSavingNotes(true);
-    await patch({ notes }, "Note salvate");
-    setSavingNotes(false);
   }
 
   async function remove() {
@@ -231,6 +222,8 @@ export function LeadDetail({
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-5">
+          <GeneralNotesCard lead={lead} onSaved={setLead} />
+
           <NextStepCard lead={lead} now={now} onSave={(iso, note) => patch({ nextActionAt: iso, nextActionNote: note }, iso ? "Prossimo contatto salvato" : "Prossimo contatto rimosso")} />
 
           <LeadWhatsappCard leadId={lead.id} />
@@ -277,18 +270,6 @@ export function LeadDetail({
                 </div>
               ))}
             </dl>
-          </Card>
-
-          <Card icon={StickyNote} title="Note interne">
-            <Textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Budget, decisore, esigenze, obiezioni…" />
-            {notes !== (lead.notes ?? "") && (
-              <div className="mt-2 flex justify-end">
-                <Button size="sm" onClick={saveNotes} disabled={savingNotes}>
-                  {savingNotes && <Loader2 className="animate-spin" />}
-                  Salva note
-                </Button>
-              </div>
-            )}
           </Card>
 
           {isAdmin && vendiora && <LeadPackageCard lead={lead} />}
@@ -361,6 +342,106 @@ function StatusMenu({ status, onPick }: { status: LeadStatus; onPick: (s: LeadSt
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Free-form notes on the lead: saves by itself (after a pause, on leaving the field, on closing the page) */
+function GeneralNotesCard({ lead, onSaved }: { lead: Lead; onSaved: (l: Lead) => void }) {
+  const [text, setText] = useState(lead.notes ?? "");
+  const [saved, setSaved] = useState(lead.notes ?? "");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const latest = useRef({ text, saved, id: lead.id });
+  useEffect(() => {
+    latest.current = { text, saved, id: lead.id };
+  });
+
+  // Another save elsewhere on the page (or a refresh) brought newer notes: take them only if nothing is being typed
+  const [seen, setSeen] = useState(lead.notes ?? "");
+  if ((lead.notes ?? "") !== seen) {
+    setSeen(lead.notes ?? "");
+    if (text === saved) {
+      setText(lead.notes ?? "");
+      setSaved(lead.notes ?? "");
+    }
+  }
+
+  const save = useCallback(
+    async (value: string) => {
+      const { saved: last, id } = latest.current;
+      if (value.trim() === last.trim()) return;
+      setState("saving");
+      try {
+        const res = await fetch(`/api/leads/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notes: value }),
+          keepalive: true,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || "Errore nel salvataggio");
+        setSaved(value);
+        setSeen((data as Lead).notes ?? "");
+        setState("saved");
+        onSaved(data as Lead);
+      } catch (e) {
+        setState("error");
+        toast.error((e as Error).message || "Note non salvate");
+      }
+    },
+    [onSaved],
+  );
+
+  // Autosave 1.2 s after the last keystroke
+  useEffect(() => {
+    if (text.trim() === saved.trim()) return;
+    const t = setTimeout(() => void save(text), 1200);
+    return () => clearTimeout(t);
+  }, [text, saved, save]);
+
+  // Leaving the page with unsaved text
+  useEffect(() => {
+    const flush = () => {
+      const { text: t, saved: s, id } = latest.current;
+      if (t.trim() !== s.trim()) {
+        void fetch(`/api/leads/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: t }), keepalive: true });
+      }
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
+
+  const dirty = text.trim() !== saved.trim();
+  return (
+    <Card
+      icon={StickyNote}
+      title="Note generali"
+      action={
+        <span className={`text-xs ${state === "error" ? "text-destructive" : "text-muted-foreground"}`} aria-live="polite">
+          {state === "saving" ? "Salvataggio…" : state === "error" ? "Non salvato" : dirty ? "Modificato…" : state === "saved" ? "Salvato ✓" : ""}
+        </span>
+      }
+    >
+      <Textarea
+        rows={5}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (state !== "idle") setState("idle");
+        }}
+        onBlur={() => void save(text)}
+        maxLength={8000}
+        placeholder="Tutto quello che serve sapere su questo lead: cosa ha detto, quando vuole partire, pacchetto, budget, obiezioni… Si salva da solo."
+      />
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Le vede tutto il team. Per una data precisa usa «Prossimo passo» qui sotto, così compare nel calendario.</p>
+        {(dirty || state === "error") && (
+          <Button size="sm" onClick={() => void save(text)} disabled={state === "saving"}>
+            {state === "saving" && <Loader2 className="animate-spin" />}
+            Salva ora
+          </Button>
+        )}
+      </div>
+    </Card>
   );
 }
 
