@@ -109,11 +109,12 @@ export function isVendioraPath(pathname: string): boolean {
 const VD_HOME: NavItem = { href: "/vendiora", label: "Panoramica", icon: LayoutDashboard, exact: true, keywords: "vendiora dashboard" };
 const VD_WHATSAPP: NavItem = { href: "/vendiora/whatsapp", label: "WhatsApp", icon: MessageCircle, keywords: "chat bot messaggi vendiora" };
 const VD_LEADS: NavItem = { ...LEADS_ITEM, keywords: `${LEADS_ITEM.keywords} vendiora` };
+const VD_CALENDAR: NavItem = { href: "/vendiora/calendario", label: "Calendario", icon: CalendarDays, keywords: "agenda richiami appuntamenti call quando partire vendiora" };
 const VD_JOURNEY: NavItem = { href: "/vendiora/percorso", label: "Pipeline", icon: Route, keywords: "flusso fasi offerte pipeline kanban vendiora" };
 
 export const VENDIORA_SECTIONS: NavSection[] = [
   { label: null, items: [{ href: "/", label: "Torna al CRM", icon: ArrowLeft, exact: true, keywords: "sarconx" }] },
-  { label: "Vendiora", items: [VD_HOME, VD_JOURNEY, VD_LEADS, VD_WHATSAPP] },
+  { label: "Vendiora", items: [VD_HOME, VD_JOURNEY, VD_LEADS, VD_CALENDAR, VD_WHATSAPP] },
   {
     label: "Clienti",
     items: [

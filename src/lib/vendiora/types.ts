@@ -551,3 +551,26 @@ export function guaranteeDeadline(client: Pick<VdClient, "kickoffAt" | "packageS
   } catch { /* default */ }
   return new Date(Date.parse(client.kickoffAt) + days * 86_400_000);
 }
+
+// ---------------------------------------------------------------------------
+// Calendar: next contacts of the leads + coaching calls of the clients
+// ---------------------------------------------------------------------------
+
+export interface VdCalEvent {
+  id: string;
+  kind: "lead" | "call";
+  title: string;
+  /** ISO */
+  start: string;
+  href: string;
+  color: string;
+  /** What this is, e.g. "Da richiamare", "Call di vendita", "Call 3 · affiancamento" */
+  label: string;
+  note: string | null;
+  /** "sito" | "ecommerce" | null (leads only) */
+  line: string | null;
+  /** Leads only: the next contact can be moved by dragging (not the ones booked on Cal.com) */
+  movable: boolean;
+  done: boolean;
+  leadId?: string;
+}
