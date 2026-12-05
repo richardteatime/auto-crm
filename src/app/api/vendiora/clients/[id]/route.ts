@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getClient, updateClient, deleteClient, listCalls, getSettings, type ClientPatch } from "@/lib/vendiora/db";
 import { activateClient, ensureCallPlan } from "@/lib/vendiora/engine";
 import { PACKAGE_CODES, playbookPackage, type PackageCode } from "@/lib/vendiora/playbook";
@@ -64,7 +64,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const client = await getClient(id);
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 }
 
 export async function PUT(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const cur = await getClient(id);
@@ -126,7 +126,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
 /** { send: "welcome" | "storeLive" | "coachingEnd", force?: true } → (re)send a journey message now */
 export async function POST(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const cur = await getClient(id);
@@ -144,7 +144,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   try { await deleteClient(id); return NextResponse.json({ ok: true }); } catch (e) { return fail(e); }

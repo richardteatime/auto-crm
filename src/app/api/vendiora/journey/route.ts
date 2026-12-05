@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { journeyBoard, journeyTimeline } from "@/lib/vendiora/journey";
 import { fail } from "@/lib/vendiora/http";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** ?leadId= / ?clientId= → timeline of one person; nothing → the stage board */
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const sp = request.nextUrl.searchParams;
   try {

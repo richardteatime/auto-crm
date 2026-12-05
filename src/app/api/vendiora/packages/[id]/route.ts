@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { updatePackage, deletePackage, getPackage } from "@/lib/vendiora/db";
 import { readBody, fail } from "@/lib/vendiora/http";
 import { packageFromBody } from "../parse";
@@ -7,7 +7,7 @@ import { packageFromBody } from "../parse";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PUT(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   if (!(await getPackage(id))) return NextResponse.json({ error: "Pacchetto non trovato" }, { status: 404 });
@@ -19,7 +19,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   // Sold packages keep their snapshot in the client record, so deleting is safe

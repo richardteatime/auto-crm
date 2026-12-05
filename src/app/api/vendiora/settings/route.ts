@@ -1,6 +1,6 @@
 import { isBlockedUser, roleFromLabels } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getSettings, saveSettings } from "@/lib/vendiora/db";
 import { mergeSettings, DEFAULT_SETTINGS, AUTO_KEYS, TASK_ROLES, type PlaybookSettings } from "@/lib/vendiora/types";
 import { PB_BY_ID } from "@/lib/vendiora/playbook-messages";
@@ -9,7 +9,7 @@ import { Query } from "@/lib/query17";
 import { readBody, fail } from "@/lib/vendiora/http";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const settings = await getSettings();
   const list = await users.list([Query.limit(100)]).catch(() => ({ users: [] as Array<{ $id: string; name: string; email: string }> }));
@@ -71,7 +71,7 @@ function cleanPlaybook(cur: PlaybookSettings, b: Record<string, unknown>): Playb
 }
 
 export async function PUT(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const body = await readBody(request);
   if (body instanceof NextResponse) return body;

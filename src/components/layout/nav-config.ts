@@ -132,8 +132,11 @@ export const VENDIORA_SECTIONS: NavSection[] = [
   },
 ];
 
-/** A salesperson only sees the Lead section (Vendiora is founders-only) */
+/** A salesperson only sees the Lead section */
 const SALES_SECTIONS: NavSection[] = [{ label: null, items: [LEADS_ITEM] }];
+
+/** Salesperson with the "vendiora" label: Vendiora without the "Configura" part, leads included */
+const VENDIORA_SALES_SECTIONS: NavSection[] = VENDIORA_SECTIONS.slice(1).filter((s) => s.label !== "Configura");
 
 /** Where Vendiora is off (separate CRM instances) the menu keeps the plain Lead section */
 const NAV_SECTIONS_NO_VENDIORA: NavSection[] = NAV_SECTIONS.map((s) =>
@@ -159,13 +162,17 @@ const ALL_NAV_ITEMS_NO_VENDIORA: NavItem[] = [...NAV_SECTIONS_NO_VENDIORA.flatMa
 
 /** `vendiora` = this user may open Vendiora (founders in the SarconX CRM) */
 export function navSectionsFor(role: Role | null | undefined, pathname = "", vendiora = false): NavSection[] {
-  if (role === "commerciale") return SALES_SECTIONS;
+  if (role === "commerciale") return vendiora ? VENDIORA_SALES_SECTIONS : SALES_SECTIONS;
   if (!vendiora) return NAV_SECTIONS_NO_VENDIORA;
   return isVendioraPath(pathname) ? VENDIORA_SECTIONS : NAV_SECTIONS;
 }
 
 export function allNavItemsFor(role: Role | null | undefined, vendiora = false): NavItem[] {
-  if (role === "commerciale") return [LEADS_ITEM, SETTINGS_ITEM];
+  if (role === "commerciale") {
+    return vendiora
+      ? [...VENDIORA_SALES_SECTIONS.flatMap((s) => s.items).map((i) => (i.href === LEADS_ITEM.href ? i : { ...i, label: `Vendiora · ${i.label}` })), SETTINGS_ITEM]
+      : [LEADS_ITEM, SETTINGS_ITEM];
+  }
   return vendiora ? ALL_NAV_ITEMS : ALL_NAV_ITEMS_NO_VENDIORA;
 }
 

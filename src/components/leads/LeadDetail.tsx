@@ -272,7 +272,7 @@ export function LeadDetail({
             </dl>
           </Card>
 
-          {isAdmin && vendiora && <LeadPackageCard lead={lead} />}
+          {vendiora && <LeadPackageCard lead={lead} />}
           {isAdmin && (!vendiora || lead.dealId) && <ConvertCard lead={lead} onDone={refreshWith} />}
         </div>
       </div>

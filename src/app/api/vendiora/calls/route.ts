@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { listCalls, listClients, getClient, updateCall } from "@/lib/vendiora/db";
 import { readBody, fail } from "@/lib/vendiora/http";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const [calls, clients] = await Promise.all([listCalls(), listClients()]);
   const live = new Map(clients.map((c) => [c.id, c]));
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 
 /** { clientId, plan: "weekly" }: gives every unscheduled call of the client a date, one a week from the kick-off */
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const b = await readBody(request);
   if (b instanceof NextResponse) return b;

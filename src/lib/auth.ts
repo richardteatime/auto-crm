@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
-import { roleFromLabels, canEnterCrm, isBlockedUser, type Role } from "@/lib/roles";
+import { roleFromLabels, canEnterCrm, isBlockedUser, vendioraEnabled, vendioraSalesCan, VENDIORA_LABEL, type Role } from "@/lib/roles";
 
 const APPWRITE_ENDPOINT =
   process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT || "http://localhost:80/v1";
@@ -151,6 +151,29 @@ export async function requireAuth(
     error: NextResponse.json(
       { success: false, error: "Non autenticato" },
       { status: 401 }
+    ),
+  };
+}
+
+/**
+ * Vendiora routes: founders, or a salesperson with the "vendiora" label for what
+ * vendioraSalesCan allows (see lead work, never configuration). 401/403 otherwise.
+ */
+export async function requireVendiora(
+  request: NextRequest
+): Promise<
+  | { user: AuthUser; error?: never }
+  | { user?: never; error: NextResponse }
+> {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth;
+  if (auth.user.role === "admin") return auth;
+  const { pathname } = new URL(request.url);
+  if (vendioraEnabled() && auth.user.labels.includes(VENDIORA_LABEL) && vendioraSalesCan(pathname, request.method)) return auth;
+  return {
+    error: NextResponse.json(
+      { success: false, error: "Non hai i permessi per questa azione" },
+      { status: 403 }
     ),
   };
 }

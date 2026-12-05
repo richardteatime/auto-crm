@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { deleteTask, updateTask } from "@/lib/vendiora/db";
 import { readBody, iso, fail } from "@/lib/vendiora/http";
 
@@ -7,7 +7,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const dynamic = "force-dynamic";
 
 export async function PUT(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const b = await readBody(request);
@@ -23,7 +23,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   try { await deleteTask(id); return NextResponse.json({ ok: true }); } catch (e) { return fail(e); }

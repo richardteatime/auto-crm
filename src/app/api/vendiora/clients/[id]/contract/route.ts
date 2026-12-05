@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getClient, getSettings, listOffers } from "@/lib/vendiora/db";
 import { buildContract, contractHtml, CONTRACT_CSS } from "@/lib/vendiora/contract";
 import { playbookPackage } from "@/lib/vendiora/playbook";
@@ -16,7 +16,7 @@ const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" }) : "");
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const client = await getClient(id);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getLead, leadInScope, addLeadEvent } from "@/lib/db/leads";
 import { changeStatus } from "@/lib/leads/service";
 import { createOffer, getPackage, getSettings, listOffers } from "@/lib/vendiora/db";
@@ -10,7 +10,7 @@ import { eur } from "@/lib/vendiora/types";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const leadId = request.nextUrl.searchParams.get("leadId") || undefined;
   const [offers, settings] = await Promise.all([listOffers({ leadId }), getSettings()]);
@@ -25,7 +25,7 @@ function safeUrl(v: unknown): string | null {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const b = await readBody(request);
   if (b instanceof NextResponse) return b;

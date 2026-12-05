@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireAdmin } from "@/lib/auth";
+import { requireAuth, requireVendiora } from "@/lib/auth";
 import { listPackages, createPackage } from "@/lib/vendiora/db";
 import { readBody, fail } from "@/lib/vendiora/http";
 import { packageFromBody } from "./parse";
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const body = await readBody(request);
   if (body instanceof NextResponse) return body;

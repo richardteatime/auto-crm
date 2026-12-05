@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { createTaskOnce, getClient, listTasks } from "@/lib/vendiora/db";
 import { readBody, str, iso, fail } from "@/lib/vendiora/http";
 import { TASK_ROLES, type TaskRole } from "@/lib/vendiora/types";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** Team tasks created by the playbook (calls, voice notes, escalations) + manual ones */
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const sp = request.nextUrl.searchParams;
   const status = sp.get("status") === "fatto" ? "fatto" : sp.get("status") === "tutti" ? undefined : "aperto";
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const b = await readBody(request);
   if (b instanceof NextResponse) return b;

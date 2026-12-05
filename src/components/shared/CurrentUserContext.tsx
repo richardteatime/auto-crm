@@ -48,10 +48,10 @@ export function useCurrentUser() {
   return useContext(CurrentUserContext);
 }
 
-/** True when this user may open Vendiora (founders, in the SarconX CRM) */
+/** True when this user may open Vendiora (founders, or a salesperson with the "vendiora" label) */
 export function useVendiora(): boolean {
   const u = useContext(CurrentUserContext);
-  return !!u && u.role === "admin" && u.vendiora === true;
+  return !!u && u.vendiora === true;
 }
 
 /** Brand used in messages to leads: "VendiOra" in the SarconX CRM, else this CRM's own */

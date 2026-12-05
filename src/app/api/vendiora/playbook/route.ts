@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getSettings } from "@/lib/vendiora/db";
 import { readBody } from "@/lib/vendiora/http";
 import { PB_GROUPS, PB_MESSAGES } from "@/lib/vendiora/playbook-messages";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** Playbook catalogue (packages, calls, angles, messages) + actions: seed packages, run the engine now */
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const s = await getSettings();
   return NextResponse.json({
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const b = await readBody(request);
   if (b instanceof NextResponse) return b;

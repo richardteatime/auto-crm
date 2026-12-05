@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { roleFromLabels, canEnterCrm, salesCanAccess, isBlockedUser, vendioraEnabled, SALES_HOME, type Role } from "@/lib/roles";
+import { roleFromLabels, canEnterCrm, salesCanAccess, isBlockedUser, vendioraEnabled, vendioraSalesCan, VENDIORA_LABEL, SALES_HOME, type Role } from "@/lib/roles";
 
 const SESSION_COOKIE = "appwrite-session";
 const SESSION_SECRET = process.env.SESSION_SECRET || process.env.APPWRITE_API_KEY || "";
@@ -71,11 +71,11 @@ async function verifyTokenEdge(
 // role comes from the Appwrite user labels, cached briefly per user.
 // ---------------------------------------------------------------------------
 const ROLE_TTL_MS = 60_000;
-const roleCache = new Map<string, { role: Role; exp: number }>();
+const roleCache = new Map<string, { role: Role; vendiora: boolean; exp: number }>();
 
-async function roleOf(userId: string): Promise<Role | null> {
+async function accessOf(userId: string): Promise<{ role: Role; vendiora: boolean } | null> {
   const hit = roleCache.get(userId);
-  if (hit && hit.exp > Date.now()) return hit.role;
+  if (hit && hit.exp > Date.now()) return hit;
   const endpoint = (process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT || "").replace(/\/v1\/?$/, "");
   try {
     const res = await fetch(`${endpoint}/v1/users/${userId}`, {
@@ -87,9 +87,9 @@ async function roleOf(userId: string): Promise<Role | null> {
     if (!res.ok) return null;
     const data = (await res.json()) as { labels?: string[] };
     if (!canEnterCrm(data.labels)) return null; // no access to this CRM instance
-    const role = roleFromLabels(data.labels);
-    roleCache.set(userId, { role, exp: Date.now() + ROLE_TTL_MS });
-    return role;
+    const entry = { role: roleFromLabels(data.labels), vendiora: !!data.labels?.includes(VENDIORA_LABEL), exp: Date.now() + ROLE_TTL_MS };
+    roleCache.set(userId, entry);
+    return entry;
   } catch {
     return null;
   }
@@ -152,8 +152,11 @@ export async function proxy(request: NextRequest) {
   // A salesperson only reaches the Lead section: everything else is refused server-side.
   // In a separate CRM instance every page needs a user with access to it.
   if (process.env.CRM_ACCESS_LABEL || !salesCanAccess(pathname)) {
-    const role = await roleOf(valid.userId);
-    if (role !== "admin") {
+    const access = await accessOf(valid.userId);
+    const role = access?.role ?? null;
+    // Salesperson with the "vendiora" label: Vendiora pages and lead work, no configuration
+    const vendioraSales = !!access?.vendiora && vendioraEnabled() && vendioraSalesCan(pathname, request.method);
+    if (role !== "admin" && !vendioraSales) {
       if (pathname.startsWith("/api/")) {
         return NextResponse.json(
           { success: false, error: "Non hai accesso a questa sezione" },

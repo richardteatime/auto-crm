@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Sun, SquareKanban, PhoneCall, ListChecks, LayoutGrid, LogOut, Search, Settings } from "lucide-react";
+import { Sun, SquareKanban, PhoneCall, ListChecks, LayoutGrid, LogOut, Search, Settings, Rocket } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/components/shared/NotificationContext";
@@ -32,6 +32,12 @@ const SALES_TABS: Tab[] = [
   { href: "/settings", label: "Profilo", icon: Settings },
 ];
 
+/** Salesperson with Vendiora access */
+const SALES_VENDIORA_TABS: Tab[] = [
+  { href: "/vendiora", label: "Vendiora", icon: Rocket },
+  ...SALES_TABS,
+];
+
 /** Bottom tab bar for phones, with the full menu in a sheet */
 export function BottomNav() {
   const pathname = usePathname();
@@ -39,7 +45,7 @@ export function BottomNav() {
   const [menuOpen, setMenuOpen] = useState(false);
   const isSales = useRole() === "commerciale";
   const vendiora = useVendiora();
-  const tabs = isSales ? SALES_TABS : vendiora ? TABS : TABS_NO_VENDIORA;
+  const tabs = isSales ? (vendiora ? SALES_VENDIORA_TABS : SALES_TABS) : vendiora ? TABS : TABS_NO_VENDIORA;
 
   const inTabs = tabs.some((t) => isActivePath(pathname, t.href));
 
@@ -49,7 +55,7 @@ export function BottomNav() {
         aria-label="Navigazione rapida"
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       >
-        <ul className={cn("grid", isSales ? "grid-cols-3" : "grid-cols-5")}>
+        <ul className={cn("grid", isSales ? (vendiora ? "grid-cols-4" : "grid-cols-3") : "grid-cols-5")}>
           {tabs.map((tab) => {
             const active = isActivePath(pathname, tab.href);
             const count = tab.badge ? counts[tab.badge] : 0;

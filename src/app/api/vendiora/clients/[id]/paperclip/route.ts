@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getClient } from "@/lib/vendiora/db";
 import { readBody, fail } from "@/lib/vendiora/http";
 import { deliveryUrl, paperclipConfigured, startDelivery, syncDelivery } from "@/lib/vendiora/paperclip";
@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** Stato della consegna su Paperclip (legge e aggiorna la scheda) */
 export async function GET(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   try {
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 
 /** { test?: true } → apre il compito principale per gli agenti (una sola volta) */
 export async function POST(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const b = await readBody(request);

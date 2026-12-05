@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getLead, leadInScope } from "@/lib/db/leads";
 import { findClientByLead, getConversationByLead, getSettings } from "@/lib/vendiora/db";
 import { ANGLE_INFO, playbookPackage, type Angle } from "@/lib/vendiora/playbook";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** Playbook view of a lead: angle, 3 qualification answers, score, recommended package, sales sequence */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const lead = await getLead(id);

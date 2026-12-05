@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { getLead, leadInScope, addLeadEvent } from "@/lib/db/leads";
 import { changeStatus, convertLead } from "@/lib/leads/service";
 import { normalizePhone } from "@/lib/leads/intake";
@@ -15,7 +15,7 @@ import { eur, type ClientOps } from "@/lib/vendiora/types";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const leadId = request.nextUrl.searchParams.get("leadId");
   if (leadId) return NextResponse.json({ client: await findClientByLead(leadId) });
@@ -44,7 +44,7 @@ function handoverOps(body: Record<string, unknown>): ClientOps {
 
 /** Sell a package: client record + contract number + the included calls (+ deal in Finance) */
 export async function POST(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const body = await readBody(request);
   if (body instanceof NextResponse) return body;

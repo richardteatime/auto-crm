@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { addLeadEvent } from "@/lib/db/leads";
 import { deleteOffer, getOffer, getSettings, updateOffer, type OfferPatch } from "@/lib/vendiora/db";
 import { offerText, offerUrl, sendOffer } from "@/lib/vendiora/automations";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  * { status }           → accepted / declined / back to draft by hand
  */
 export async function PUT(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const o = await getOffer(id);
@@ -92,7 +92,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(request: NextRequest, { params }: Ctx) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const { id } = await params;
   const o = await getOffer(id);

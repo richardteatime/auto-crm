@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requireVendiora } from "@/lib/auth";
 import { listLeads } from "@/lib/db/leads";
 import { listCalls, listClients } from "@/lib/vendiora/db";
 import { LEAD_STATUS_CONFIG, type LeadStatus } from "@/lib/leads/types";
@@ -21,7 +21,7 @@ const LABELS: Record<string, string> = {
  * Cal.com books a sales call) + the coaching calls of the clients. ?from=ISO&to=ISO (both optional).
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin(request);
+  const auth = await requireVendiora(request);
   if (auth.error) return auth.error;
   const sp = request.nextUrl.searchParams;
   const from = sp.get("from") ? Date.parse(sp.get("from")!) : -Infinity;

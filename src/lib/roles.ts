@@ -50,5 +50,39 @@ export function salesCanAccess(pathname: string): boolean {
   return SALES_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/"));
 }
 
+// ---------------------------------------------------------------------------
+// Vendiora for a salesperson: Appwrite label "vendiora" on a "commerciale" account.
+// They see all of Vendiora and work the leads (calls, tasks, offers, WhatsApp),
+// but never touch its configuration (settings, playbook, packages, WhatsApp link)
+// nor the sold clients (contracts, Paperclip).
+// ---------------------------------------------------------------------------
+export const VENDIORA_LABEL = "vendiora";
+
+export function hasVendioraAccess(role: Role, labels: readonly string[] | null | undefined): boolean {
+  return role === "admin" || !!labels?.includes(VENDIORA_LABEL);
+}
+
+const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(p + "/");
+
+const VD_SALES_DENIED = ["/vendiora/impostazioni", "/vendiora/pacchetti", "/api/vendiora/settings"];
+const VD_SALES_WRITES: Array<[string, string[]]> = [
+  ["/api/vendiora/calls", ["POST", "PUT"]],
+  ["/api/vendiora/tasks", ["POST", "PUT"]],
+  ["/api/vendiora/offers", ["POST", "PUT"]],
+  ["/api/vendiora/leads", ["POST", "PUT"]],
+  ["/api/vendiora/wa/send", ["POST"]],
+  ["/api/vendiora/wa/bot", ["POST"]],
+];
+
+/** What a salesperson with the "vendiora" label may open or do inside Vendiora */
+export function vendioraSalesCan(pathname: string, method = "GET"): boolean {
+  if (VD_SALES_DENIED.some((p) => under(pathname, p))) return false;
+  if (under(pathname, "/vendiora")) return true;
+  if (!under(pathname, "/api/vendiora")) return false;
+  const m = method.toUpperCase();
+  if (m === "GET" || m === "HEAD") return true;
+  return VD_SALES_WRITES.some(([p, ms]) => under(pathname, p) && ms.includes(m));
+}
+
 /** Where a salesperson lands */
 export const SALES_HOME = "/leads";
