@@ -1,7 +1,7 @@
 // Vendiora WhatsApp bot: greets a new lead, asks the qualifying questions one by one,
 // then hands the conversation over to a person (push + in-app notification) with the booking link.
 // A lead that writes when no bot is answering is also reported by email.
-import { getLead, updateLead, addLeadEvent, findLeadsByPhone } from "@/lib/db/leads";
+import { getLead, updateLead, addLeadEvent, findLeadsByPhone, isLeadDeleted } from "@/lib/db/leads";
 import { createNotification } from "@/lib/db/notifications";
 import { sendPush, emailLeadReply, APP_URL } from "@/lib/leads/notify";
 import { normalizePhone } from "@/lib/leads/intake";
@@ -199,20 +199,27 @@ export interface InboundMessage {
 export async function handleInbound(m: InboundMessage): Promise<{ handled: string }> {
   const phoneE164 = m.phone ? normalizePhone(`+${m.phone.replace(/\D/g, "")}`) : null;
   let conv = await findConversation(phoneE164, m.chatId);
-  let leadId = conv?.leadId ?? null;
-  if (!leadId && phoneE164) leadId = (await findLeadsByPhone(phoneE164))[0]?.id ?? null;
+  // WhatsApp sometimes sends the chat id only: the chat remembers the number
+  const chatPhone = phoneE164 || conv?.phoneE164 || null;
+  // Deleting a card leaves its chat behind. Followed, it would swallow whatever this number writes, with no alert:
+  // start again from a card that exists, and its own chat. All before saving: if a read fails, the gateway retries
+  const leftBehind = !!conv?.leadId && (await isLeadDeleted(conv.leadId));
+  if (leftBehind) conv = null;
+  let leadId = conv?.leadId || null;
+  if (!leadId && chatPhone) leadId = (await findLeadsByPhone(chatPhone))[0]?.id ?? null;
+  if (leftBehind && leadId) conv = await getConversationByLead(leadId);
   const at = new Date(m.ts || Date.now()).toISOString();
 
   // Messages typed on the phone itself: keep them in the chat history and stop the bot
   if (m.fromMe) {
-    const saved = await addMessage({ leadId, clientId: null, phoneE164: phoneE164 ?? conv?.phoneE164 ?? null, direction: "out", author: "telefono", text: m.text, waId: m.id, at });
+    const saved = await addMessage({ leadId, clientId: null, phoneE164: chatPhone, direction: "out", author: "telefono", text: m.text, waId: m.id, at });
     if (saved && conv && (conv.state === "attivo" || conv.state === "in_attesa")) {
       await saveConversation({ ...conv, state: "passato", handoffAt: conv.handoffAt ?? at });
     }
     return { handled: saved ? "outgoing-logged" : "duplicate" };
   }
 
-  const saved = await addMessage({ leadId, clientId: null, phoneE164: phoneE164 ?? conv?.phoneE164 ?? null, direction: "in", author: m.pushName || "lead", text: m.text, waId: m.id, at });
+  const saved = await addMessage({ leadId, clientId: null, phoneE164: chatPhone, direction: "in", author: m.pushName || "lead", text: m.text, waId: m.id, at });
   if (!saved) return { handled: "duplicate" };
   if (leadId) await updateLead(leadId, { lastContactAt: at }).catch(() => {});
   // Clients in delivery: check-in of Friday, G7 vote, NPS
@@ -245,7 +252,7 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
     const { playbookAnswer } = await import("@/lib/vendiora/engine");
     const r = await playbookAnswer(conv, lead, m.text, at, settings);
     if (r === "qualified") {
-      const c2 = await findConversation(phoneE164, m.chatId);
+      const c2 = await getConversationByLead(lead.id); // by card: a chat left behind under this number can be newer
       await handoff(bot, lead, conv, `${lead.name}: ${c2?.qual === "qualificato" ? "qualificato ✅" : "in nurturing"}`, `Punteggio ${c2?.score ?? "—"}/100${c2?.angle ? ` · ${c2.angle}` : ""}: apri la scheda e fissa la call`);
     }
     return { handled: r };

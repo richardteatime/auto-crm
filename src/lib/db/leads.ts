@@ -104,6 +104,20 @@ export async function getLead(id: string): Promise<Lead | null> {
   }
 }
 
+/**
+ * True only when the database answers that this card is not there. getLead cannot tell that: it answers null also for
+ * a card outside this CRM's scope, which exists, and for a failed read, which here throws.
+ */
+export async function isLeadDeleted(id: string): Promise<boolean> {
+  try {
+    await databases.getDocument(LEADS_DB_ID, COLLECTIONS.leads, id);
+    return false;
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === 404) return true; // by shape: no class identity to rely on in a bundle
+    throw e;
+  }
+}
+
 export async function findLeadByExternalId(externalId: string): Promise<Lead | null> {
   const res = await databases.listDocuments(LEADS_DB_ID, COLLECTIONS.leads, [
     Query.equal("externalId", externalId),

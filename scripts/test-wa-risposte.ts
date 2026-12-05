@@ -27,6 +27,7 @@ const col = (name: string) => { let c = store.get(name); if (!c) store.set(name,
 const mails: Mail[] = [];
 let mailServer: "ok" | "rifiuta" | "fermo" = "ok";
 let historyBroken = false;
+let cardsBroken = false;
 let busy = 0;
 let lastHit = 0;
 let seq = 0;
@@ -75,6 +76,7 @@ const appwrite = createServer(async (req, res) => {
   const path = /^\/v1\/databases\/[^/]+\/collections\/([^/]+)\/documents(?:\/([^/]+))?$/.exec(url.pathname);
   if (!path) return reply(404, { message: `percorso non previsto: ${url.pathname}`, code: 404 });
   const [, name, id] = path;
+  if (cardsBroken && req.method === "GET" && name === "leads" && id) return reply(500, { message: "scheda non leggibile (finto)", code: 500 });
   if (req.method === "GET" && !id) {
     const queries = [...url.searchParams].filter(([k]) => k.startsWith("queries")).map(([, v]) => JSON.parse(v) as Q);
     if (historyBroken && name === "vd_messages" && queries.some((q) => q.method === "orderAsc")) return reply(500, { message: "storia non leggibile (finto)", code: 500 });
@@ -111,6 +113,7 @@ function reset() {
   mails.length = 0;
   mailServer = "ok";
   historyBroken = false;
+  cardsBroken = false;
   insert("vd_settings", "main", { data: JSON.stringify({ bot: { enabled: false, handoffUserIds: ["avvisi1"] } }) });
   insert("leads", "lead1", { name: "Lead Prova", phone: `+${PHONE}`, phoneE164: `+${PHONE}`, source: "meta_form", line: "ecommerce", status: "nuovo", assignedTo: "segue1" });
 }
@@ -119,6 +122,18 @@ function reset() {
 const handedOver = () => insert("vd_conversations", "conv1", {
   leadId: "lead1", phoneE164: `+${PHONE}`, chatIds: JSON.stringify([`${PHONE}@s.whatsapp.net`]), state: "passato", step: 0, answers: "[]", lastInboundAt: null, handoffAt: new Date().toISOString(),
 });
+
+// insert() stamps "now" and equal stamps would hide which chat is the newest: set the age by hand
+const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+const older = (chat: Doc) => Object.assign(chat, { $createdAt: ago(2) });
+
+/** The chat left behind by a card that has since been deleted (that card was never inserted): newer than the card's own */
+const leftBehind = (id = "rimasta", over: Record<string, unknown> = {}) => Object.assign(
+  insert("vd_conversations", id, {
+    leadId: `cancellata-${id}`, phoneE164: `+${PHONE}`, chatIds: JSON.stringify([`${PHONE}@s.whatsapp.net`]), state: "passato", step: 0, answers: "[]", lastInboundAt: null, handoffAt: ago(1), ...over,
+  }),
+  { $createdAt: ago(1) },
+);
 
 let sent = 0;
 const msg = (over: Partial<InboundMessage> = {}): InboundMessage => ({
@@ -252,6 +267,74 @@ async function main() {
     await deliver(msg({ ts: minute(0) }));
     await deliver(msg({ ts: minute(1) }));
     assert.equal(alerts(), 2);
+  });
+
+  await ok("chat rimasta da una scheda cancellata: la risposta va alla scheda che c'è ancora, con l'avviso", async () => {
+    const left = leftBehind();
+    assert.equal(await deliver(msg()), "logged-no-bot");
+    assert.equal(alerts(), 1);
+    assert.ok(mails.every((m) => m.html.includes("/leads/lead1")), mails[0].html);
+    assert.equal(await deliver(msg({ fromMe: true })), "outgoing-logged");
+    assert.deepEqual(col("vd_messages").map((m) => m.leadId), ["lead1", "lead1"]);
+    assert.equal(left.lastInboundAt, null, "la chat rimasta non si tocca");
+  });
+
+  await ok("la scheda che c'è ha una sua chat, più vecchia di quelle rimaste: vale la sua", async () => {
+    const own = older(handedOver());
+    leftBehind("prima");
+    leftBehind("seconda");
+    assert.equal(await deliver(msg({ ts: minute(0) })), "human");
+    assert.equal(alerts(), 1);
+    assert.equal(own.lastInboundAt, new Date(minute(0)).toISOString());
+  });
+
+  await ok("domande guidate in corso e chat rimasta più recente: la risposta finale qualifica sulla chat della scheda", async () => {
+    col("vd_settings")[0].data = JSON.stringify({ bot: { enabled: false, handoffUserIds: ["avvisi1"] }, playbook: { enabled: true } });
+    Object.assign(older(handedOver()), { state: "in_attesa", step: 2, answers: JSON.stringify([{ q: "uno", a: "a" }, { q: "due", a: "b" }]), seqLog: JSON.stringify({ created: ago(3) }) });
+    leftBehind();
+    assert.equal(await deliver(msg()), "qualified");
+    assert.match(String(col("notifications")[0]?.body), /Punteggio \d+\/100/);
+  });
+
+  await ok("chat rimasta e nessuna scheda con quel numero: vale come un numero sconosciuto, anche per lo STOP", async () => {
+    col("leads").length = 0;
+    const left = leftBehind();
+    assert.equal(await deliver(msg()), "unknown-number");
+    assert.equal(await deliver(msg({ text: "STOP" })), "stop-no-lead");
+    assert.equal(alerts(), 0);
+    assert.deepEqual(col("vd_messages").map((m) => [m.leadId || null, m.phoneE164]), [[null, `+${PHONE}`], [null, `+${PHONE}`]]);
+    assert.equal(col("lead_events").length, 0, "niente scritto sotto la scheda cancellata");
+    assert.equal(left.lastInboundAt, null);
+  });
+
+  await ok("STOP con una chat rimasta: vale per la scheda che c'è, con il suo avviso", async () => {
+    const left = leftBehind();
+    assert.equal(await deliver(msg({ text: "STOP" })), "stop");
+    assert.equal(alerts(), 1);
+    assert.ok(mails.every((m) => m.subject.startsWith("STOP su WhatsApp: Lead Prova")), mails[0].subject);
+    assert.deepEqual([...new Set(col("lead_events").map((e) => e.leadId))], ["lead1"]);
+    assert.equal(col("vd_conversations").find((c) => c.leadId === "lead1")?.state, "fermo");
+    assert.equal(left.lastInboundAt, null);
+  });
+
+  await ok("solo l'identificativo della chat (senza numero) e chat rimasta: arriva lo stesso alla scheda", async () => {
+    const chatId = "999000111@lid";
+    leftBehind("rimasta", { chatIds: JSON.stringify([chatId]) });
+    assert.equal(await deliver(msg({ phone: null, chatId })), "logged-no-bot");
+    assert.equal(alerts(), 1);
+    assert.deepEqual([col("vd_messages")[0].leadId, col("vd_messages")[0].phoneE164], ["lead1", `+${PHONE}`]);
+  });
+
+  await ok("scheda della chat non leggibile: errore e niente salvato, così il servizio WhatsApp ritenta", async () => {
+    handedOver();
+    cardsBroken = true;
+    const m = msg();
+    await assert.rejects(handleInbound(m));
+    await settle();
+    assert.equal(col("vd_messages").length, 0);
+    cardsBroken = false;
+    assert.equal(await deliver(m), "human");
+    assert.equal(alerts(), 1);
   });
 
   await ok("due messaggi nello stesso istante: almeno un avviso", async () => {
