@@ -109,6 +109,26 @@ export async function decideFirstContact(c: FirstContactChecks, onArrival: boole
   return { ok: true };
 }
 
+/** Messages from a lead closer than this to each other are one reply: one alert */
+export const REPLY_GAP_MS = 30 * 60_000;
+
+/**
+ * Does this incoming message open a new reply? Yes if the lead had not written in the half hour before it, or if
+ * what they wrote just before was a STOP: its alert must not swallow what comes right after.
+ * Same time (WhatsApp counts in seconds): only the lower id counts as earlier, so two messages handled together
+ * never silence each other.
+ */
+export function opensReply(history: { id: string; direction: string; at: string; text: string }[], saved: { id: string; at: string }): boolean {
+  const t = Date.parse(saved.at);
+  let previous: { id: string; u: number; text: string } | null = null;
+  for (const m of history) {
+    const u = Date.parse(m.at);
+    if (m.direction !== "in" || m.id === saved.id || u > t || (u === t && m.id > saved.id)) continue;
+    if (!previous || u > previous.u || (u === previous.u && m.id > previous.id)) previous = { id: m.id, u, text: m.text };
+  }
+  return !previous || previous.u <= t - REPLY_GAP_MS || isOptOutText(previous.text);
+}
+
 /** Leads (phone numbers) that got an automatic message: the welcome kit or the bot */
 export function distinctContacts(messages: { direction: string; author: string | null; phoneE164: string | null }[]): number {
   const phones = new Set<string>();

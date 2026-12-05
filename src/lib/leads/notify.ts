@@ -162,18 +162,22 @@ async function userIdsByRole(): Promise<{ sales: string[]; admins: string[]; adm
 // Events
 // ---------------------------------------------------------------------------
 
+/** Who gets the lead emails (LEAD_ALERT_EMAILS), grouped by the CRM each one opens */
+function alertGroups(): [string, string[]][] {
+  const byBase = new Map<string, string[]>();
+  for (const r of emailList(process.env.LEAD_ALERT_EMAILS)) byBase.set(alertBase(r), [...(byBase.get(alertBase(r)) ?? []), r]);
+  return [...byBase];
+}
+
 export async function notifyNewLead(lead: Lead): Promise<void> {
   const summary = leadSummary(lead);
   const line = lineLabel(lead);
   const who = await userName(lead.assignedTo);
   const tagline = [line, who ? `lo chiama ${who}` : null].filter(Boolean).join(" · ");
   // Everyone gets the alert (Leo: "le lead le vediamo tutti"); the line says who calls it
-  const recipients = emailList(process.env.LEAD_ALERT_EMAILS);
-  const byBase = new Map<string, string[]>();
-  for (const r of recipients) byBase.set(alertBase(r), [...(byBase.get(alertBase(r)) ?? []), r]);
   await Promise.allSettled([
     sendPush({ title: `Nuovo lead${line ? ` ${line}` : ""}: ${lead.name}`, body: `${tagline ? `${tagline}\n` : ""}${summary}\nTocca per aprire e chiamare`, url: `/leads/${lead.id}`, tag: `lead-${lead.id}` }),
-    ...[...byBase].map(([base, to]) => {
+    ...alertGroups().map(([base, to]) => {
       const url = `${base}/leads/${lead.id}`;
       return sendMail(
       to,
@@ -191,6 +195,39 @@ export async function notifyNewLead(lead: Lead): Promise<void> {
       );
     }),
   ]);
+}
+
+/**
+ * A lead wrote on WhatsApp and a person has to answer: email to the same list as the new-lead alert.
+ * (Push and in-app notifications are the bot handoff's job.) The message text comes from outside: escaped, never in the subject.
+ */
+export async function emailLeadReply(lead: Lead, message: string, opts: { stop?: boolean; afterStop?: boolean } = {}): Promise<void> {
+  const who = await userName(lead.assignedTo);
+  const name = lead.name.replace(/\s+/g, " ").trim();
+  const quote = message.trim().slice(0, 600);
+  const phone = lead.phoneE164 || lead.phone;
+  const what = opts.stop ? "ha scritto STOP su WhatsApp" : "ha scritto su WhatsApp";
+  const todo = opts.stop
+    ? "Niente più messaggi WhatsApp a questo numero: se serve, meglio telefonare."
+    : opts.afterStop
+      ? "Da questo numero era arrivato uno STOP: dalla scheda nel CRM l'invio su WhatsApp resta bloccato. Se serve rispondere, meglio telefonare."
+      : "Si risponde dalla scheda nel CRM (il messaggio parte dal numero VendiOra) oppure telefonando. Per messaggi ravvicinati non arriva un'email ciascuno: nella chat ci sono tutti.";
+  await Promise.all(alertGroups().map(([base, to]) => {
+    const url = `${base}/leads/${lead.id}`;
+    return sendMail(
+      to,
+      `${opts.stop ? "STOP su WhatsApp" : "Risposta su WhatsApp"}: ${name}${who ? ` → ${who}` : ""}`,
+      `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
+        <p style="margin:0 0 8px"><strong>${esc(name)}</strong> ${what}:</p>
+        <p style="margin:0 0 12px;padding:10px 14px;background:#f4f4f5;border-radius:8px;white-space:pre-wrap">${esc(quote)}</p>
+        ${who ? `<p style="margin:0 0 8px;font-weight:600">Segue: ${esc(who)}</p>` : ""}
+        ${phone ? `<p style="margin:0 0 8px">Telefono: <a href="tel:${esc(phone)}">${esc(phone)}</a></p>` : ""}
+        <p style="margin:16px 0"><a href="${url}" style="background:#c2410c;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Apri la chat nel CRM</a></p>
+        <p style="margin:0;color:#666;font-size:13px">${todo}</p>
+      </div>`,
+      `${name} ${what}:\n\n«${quote}»\n\n${who ? `Segue: ${who}\n` : ""}Telefono: ${phone ?? "-"}\n${url}\n\n${todo}`,
+    );
+  }));
 }
 
 /**

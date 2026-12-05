@@ -1,18 +1,19 @@
 // Vendiora WhatsApp bot: greets a new lead, asks the qualifying questions one by one,
 // then hands the conversation over to a person (push + in-app notification) with the booking link.
+// A lead that writes when no bot is answering is also reported by email.
 import { getLead, updateLead, addLeadEvent, findLeadsByPhone } from "@/lib/db/leads";
 import { createNotification } from "@/lib/db/notifications";
-import { sendPush, APP_URL } from "@/lib/leads/notify";
+import { sendPush, emailLeadReply, APP_URL } from "@/lib/leads/notify";
 import { normalizePhone } from "@/lib/leads/intake";
 import type { Lead } from "@/lib/leads/types";
 import {
-  addMessage, findConversation, getConversationByLead, getSettings, saveConversation,
+  addMessage, findConversation, getConversationByLead, getSettings, listMessages, saveConversation,
 } from "@/lib/vendiora/db";
 import { isWaOffline, waConfigured, waSend } from "@/lib/vendiora/wa";
 import { defaultDeps as welcomeDeps, isVendioraCampaignLead, sendWelcomeKit } from "@/lib/vendiora/welcome";
 import { firstContactGate, isOptedOut, markOptedOut, markWaiting } from "@/lib/vendiora/wa-guard";
-import { HOLD, isOptOutText } from "@/lib/vendiora/wa-rules";
-import { fillTemplate, type BotSettings, type Conversation } from "@/lib/vendiora/types";
+import { HOLD, REPLY_GAP_MS, isOptOutText, opensReply } from "@/lib/vendiora/wa-rules";
+import { fillTemplate, type BotSettings, type Conversation, type WaMessage } from "@/lib/vendiora/types";
 
 const firstName = (name: string) => (name || "").trim().split(/\s+/)[0] || "";
 
@@ -134,6 +135,28 @@ async function handoff(bot: BotSettings, lead: Lead, conv: Conversation | null, 
   void conv;
 }
 
+const logAlert = (e: unknown) => console.error("[vendiora reply alert]", e instanceof Error ? e.message : e);
+
+/** A lead wrote and a person has to answer: push and in-app as for every handoff, plus the email */
+async function tellReply(bot: BotSettings, lead: Lead, conv: Conversation | null, text: string) {
+  await Promise.all([
+    handoff(bot, lead, conv, `WhatsApp da ${lead.name}`, text.slice(0, 140)),
+    // after a STOP the CRM refuses to send: the email must not send anyone to answer from there
+    isOptedOut(lead.phoneE164).catch(() => false).then((afterStop) => emailLeadReply(lead, text, { afterStop })),
+  ]);
+}
+
+/**
+ * Alerts only if the chat history says this message opens a new reply. Used with no bot conversation (the normal case
+ * after the welcome kit) and, within the half hour, for a stopped one: that time may have been set by a STOP.
+ */
+async function tellIfNewReply(leadId: string, saved: WaMessage) {
+  const history = await listMessages({ leadId }).catch(() => []); // history unreadable: better one alert too many
+  if (!opensReply(history, saved)) return;
+  const lead = await getLead(leadId);
+  if (lead) await tellReply((await getSettings()).bot, lead, null, saved.text);
+}
+
 const STOP_REPLY = "Va bene, non ti scrivo più su WhatsApp. Se cambi idea, scrivimi pure qui. 🙂";
 
 /** The lead wrote STOP: mark every lead with this number, freeze the bot, say it once, tell the team */
@@ -156,7 +179,10 @@ async function optOut(m: InboundMessage, phoneE164: string | null, conv: Convers
   }
   await sendAndLog(phoneE164, STOP_REPLY, mainId, "bot").catch(() => {});
   const lead = mainId ? await getLead(mainId) : null;
-  if (lead) await handoff((await getSettings()).bot, lead, c, `${lead.name} ha scritto STOP`, "Non scrivergli più su WhatsApp: se serve, chiamalo.");
+  if (lead) {
+    await handoff((await getSettings()).bot, lead, c, `${lead.name} ha scritto STOP`, "Non scrivergli più su WhatsApp: se serve, chiamalo.");
+    void emailLeadReply(lead, m.text, { stop: true }).catch(logAlert);
+  }
   return { handled: "stop" };
 }
 
@@ -202,7 +228,12 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
   // STOP from a lead (clients answering their check-in were handled above): no more automatic WhatsApp to this number;
   // the team is told and can still phone. Before the next line, so it also works after the welcome kit (no conversation yet).
   if (isOptOutText(m.text)) return optOut(m, phoneE164, conv, leadId, at);
-  if (!conv || !leadId) return { handled: leadId ? "logged-no-bot" : "unknown-number" };
+  if (!conv || !leadId) {
+    if (!leadId) return { handled: "unknown-number" };
+    // alerts are never awaited here: the gateway gives this answer 15 s and the mail server can take longer
+    void tellIfNewReply(leadId, saved).catch(logAlert);
+    return { handled: "logged-no-bot" };
+  }
   if (!conv.chatIds.includes(m.chatId)) conv.chatIds.push(m.chatId);
 
   const lead = await getLead(leadId);
@@ -249,12 +280,13 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
     return { handled: "handoff" };
   }
 
-  // Bot finished or stopped: a person takes over. Alert at most once every 30 minutes per chat.
+  // Bot finished or stopped: a person takes over. One alert per run of messages less than REPLY_GAP_MS apart
+  // (measured between message times, so messages delivered late after a disconnection don't each alert).
   const last = conv.lastInboundAt ? Date.parse(conv.lastInboundAt) : 0;
   await saveConversation({ ...conv, lastInboundAt: at });
-  if (Date.now() - last > 30 * 60_000) {
-    await handoff(bot, lead, conv, `WhatsApp da ${lead.name}`, m.text.slice(0, 140));
-  }
+  if (Date.parse(at) - last > REPLY_GAP_MS) void tellReply(bot, lead, conv, m.text).catch(logAlert);
+  // a STOP sets that time too and must not swallow what the lead writes right after: the history tells
+  else if (conv.state === "fermo") void tellIfNewReply(lead.id, saved).catch(logAlert);
   return { handled: "human" };
 }
 

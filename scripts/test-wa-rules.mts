@@ -1,10 +1,28 @@
 // Prove delle regole pure del bot WhatsApp (STOP, orari di silenzio, conteggio, quando parte il primo contatto): node scripts/test-wa-rules.mts
 import assert from "node:assert/strict";
-import { HOLD, decideFirstContact, distinctContacts, isOptOutText, isQuietHours, normalizeText, romeMidnight, parseHm } from "../src/lib/vendiora/wa-rules.ts";
+import { HOLD, decideFirstContact, distinctContacts, isOptOutText, isQuietHours, normalizeText, opensReply, romeMidnight, parseHm } from "../src/lib/vendiora/wa-rules.ts";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("ok ", name); };
 const okAsync = async (name: string, fn: () => Promise<void>) => { await fn(); n++; console.log("ok ", name); };
+
+ok("quando un messaggio del lead apre una nuova risposta", () => {
+  const m = (id: string, at: string, direction = "in", text = "ciao") => ({ id, at, direction, text });
+  const now = m("m5", "2026-12-05T12:00:00.000+00:00");
+  assert.equal(opensReply([], now), true);
+  assert.equal(opensReply([now], now), true, "se stesso non conta");
+  assert.equal(opensReply([m("m1", "2026-12-05T11:55:00.000Z"), now], now), false);
+  assert.equal(opensReply([m("m1", "2026-12-05T11:29:00.000Z"), now], now), true, "più di mezz'ora prima");
+  assert.equal(opensReply([m("m1", "2026-12-05T11:59:00.000Z", "out"), now], now), true, "i nostri messaggi non contano");
+  assert.equal(opensReply([now, m("m9", "2026-12-05T12:00:05.000Z")], now), true, "uno arrivato dopo non lo zittisce");
+  // two messages in the same second: exactly one of them opens the reply
+  const twin = m("m6", now.at);
+  assert.deepEqual([opensReply([now, twin], now), opensReply([now, twin], twin)], [true, false]);
+  // what comes right after a STOP is always a new reply; the one after that is not
+  const stop = m("m2", "2026-12-05T11:55:00.000Z", "in", "STOP");
+  assert.equal(opensReply([m("m1", "2026-12-05T11:50:00.000Z"), stop, now], now), true);
+  assert.equal(opensReply([stop, m("m3", "2026-12-05T11:58:00.000Z"), now], now), false);
+});
 
 ok("normalizeText toglie accenti e segni", () => {
   assert.equal(normalizeText("  Più CHIARO, grazie!! "), "piu chiaro grazie");
