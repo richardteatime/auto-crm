@@ -74,6 +74,11 @@ export function isVendioraCampaignLead(lead: Pick<Lead, "line" | "source">): boo
   return lead.line === "ecommerce" && (lead.source === "meta_form" || lead.source === "landing");
 }
 
+/** Brand to write to a lead with: the CRM's (VendiOra where it is on) only for e-commerce leads; website and older leads are SarconX's */
+export function brandForLead(lead: Pick<Lead, "line">, crmBrand: string): string {
+  return lead.line === "ecommerce" ? crmBrand : "SarconX";
+}
+
 /** minuscolo, senza accenti, solo lettere e cifre separate da spazi: «qual_è_il_tuo_budget?» → «qual e il tuo budget» */
 function plainKey(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

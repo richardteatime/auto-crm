@@ -1,5 +1,5 @@
 import { createLead, updateLead, addLeadEvent, findLeadsByPhone, type NewLead } from "@/lib/db/leads";
-import { vendioraEnabled } from "@/lib/roles";
+import { vendioraAutomationsHere } from "@/lib/roles";
 import { createContact, createDeal, getStages } from "@/lib/db";
 import { normalizePhone, type NormalizedLead } from "@/lib/leads/intake";
 import { notifyNewLead, sendLeadAck } from "@/lib/leads/notify";
@@ -110,7 +110,8 @@ export async function ingestLead(
     // Vendiora: the WhatsApp welcome / bot contacts the lead the moment it arrives, at any hour (no-op when off).
     // Website leads are SarconX's (Matteo): VendiOra never writes to them.
     // (fire and forget: the intake answers immediately, the server process keeps running)
-    if (vendioraEnabled()) void import("@/lib/vendiora/bot").then(({ onNewLead }) => onNewLead(result.lead, { onArrival: true }));
+    // Only the SarconX CRM writes by itself: a separate instance with Vendiora on shares the same leads
+    if (vendioraAutomationsHere()) void import("@/lib/vendiora/bot").then(({ onNewLead }) => onNewLead(result.lead, { onArrival: true }));
   }
   return result;
 }

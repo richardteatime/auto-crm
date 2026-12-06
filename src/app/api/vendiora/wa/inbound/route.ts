@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { waInboundAuthorized } from "@/lib/vendiora/wa";
 import { handleInbound } from "@/lib/vendiora/bot";
-import { vendioraEnabled } from "@/lib/roles";
+import { vendioraAutomationsHere } from "@/lib/roles";
 
-// Called by the WhatsApp gateway for every message (in, and out when typed on the phone).
+// Called by the WhatsApp gateway for every message (in, and out when typed on the phone). SarconX CRM only: the bot
+// answers from here, and a separate instance must not answer the same lead again.
 export async function POST(request: NextRequest) {
-  if (!vendioraEnabled()) return NextResponse.json({ error: "Vendiora non attiva" }, { status: 404 });
+  if (!vendioraAutomationsHere()) return NextResponse.json({ error: "Vendiora non attiva" }, { status: 404 });
   if (!waInboundAuthorized(request.headers.get("x-wa-secret"))) {
     return NextResponse.json({ error: "non autorizzato" }, { status: 401 });
   }

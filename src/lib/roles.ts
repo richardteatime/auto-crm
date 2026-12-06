@@ -31,20 +31,31 @@ export function isBlockedUser(userId: string | null | undefined): boolean {
 }
 
 /**
- * Vendiora (the sub-CRM for the infobusiness) runs only in the SarconX CRM, never in a
- * separate instance; VENDIORA_ENABLED=0 switches it off. Server only.
+ * Vendiora (the sub-CRM for the infobusiness): on in the SarconX CRM unless VENDIORA_ENABLED=0. A separate instance
+ * (e.g. CRM Matteo) shows it only with VENDIORA_ENABLED=1: the same Vendiora data (it lives in the shared leads
+ * database), worked by hand there, while the automatic part stays in the SarconX CRM (vendioraAutomationsHere). Server only.
  */
 export function vendioraEnabled(): boolean {
   if (typeof process === "undefined") return false;
-  if ((process.env.CRM_ACCESS_LABEL || "").trim()) return false;
-  return process.env.VENDIORA_ENABLED !== "0";
+  const flag = (process.env.VENDIORA_ENABLED || "").trim();
+  if ((process.env.CRM_ACCESS_LABEL || "").trim()) return flag === "1";
+  return flag !== "0";
+}
+
+/**
+ * Where Vendiora acts by itself: the WhatsApp to a lead that has just arrived, the queue, the playbook and the reminders,
+ * the webhooks of Cal.com, Fathom and the WhatsApp gateway. Only in the SarconX CRM: a separate instance shares the same
+ * leads and data, so doing it there as well would contact the same lead twice. Server only.
+ */
+export function vendioraAutomationsHere(): boolean {
+  return vendioraEnabled() && !(process.env.CRM_ACCESS_LABEL || "").trim();
 }
 
 /** Everything a salesperson may open: the Lead section, own settings (password, notifications), auth */
 const SALES_ALLOWED = [
   "/leads", "/settings", "/api/leads", "/api/push", "/api/auth", "/api/health",
 ];
-// Vendiora is founders-only: salespeople never reach it
+// Vendiora for a salesperson: only with the "vendiora" label (vendioraSalesCan below)
 
 export function salesCanAccess(pathname: string): boolean {
   return SALES_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/"));

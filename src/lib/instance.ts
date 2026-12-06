@@ -9,7 +9,9 @@
 //   CRM_ACCESS_LABEL    Appwrite user label allowed in, e.g. "crmmatteo" (letters/digits only)
 //   LEADS_DATABASE_ID   database holding leads, lead_events, push_subscriptions
 //   LEADS_SOURCES       comma list of lead sources visible here, e.g. "meta_form"
-//                       (leads created by hand in this instance are always visible)
+//                       (leads created by hand in this instance are always visible; empty = every lead)
+//   VENDIORA_ENABLED=1  shows Vendiora here too, on the same data; its automatic messages and webhooks
+//                       stay in the SarconX CRM (see vendioraAutomationsHere in lib/roles.ts)
 // ---------------------------------------------------------------------------
 
 export const CRM_INSTANCE_ID = (process.env.CRM_INSTANCE_ID || "").trim();

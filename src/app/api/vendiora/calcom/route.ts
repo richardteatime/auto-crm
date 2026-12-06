@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
-import { vendioraEnabled } from "@/lib/roles";
+import { vendioraAutomationsHere } from "@/lib/roles";
 import { getSettings } from "@/lib/vendiora/db";
 import { ingestCal, parseCal } from "@/lib/vendiora/calcom";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const eq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export async function POST(request: NextRequest) {
-  if (!vendioraEnabled()) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!vendioraAutomationsHere()) return NextResponse.json({ error: "not found" }, { status: 404 }); // SarconX CRM only
   const s = await getSettings();
   const secret = s.playbook.cal.secret;
   if (!secret || secret.length < 16) return NextResponse.json({ error: "Webhook Cal.com non configurato" }, { status: 503 });

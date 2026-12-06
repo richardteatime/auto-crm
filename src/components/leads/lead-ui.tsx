@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { cleanPhoneForWhatsApp } from "@/lib/constants";
 import { LEAD_STATUS_CONFIG, type Lead, type LeadStatus } from "@/lib/leads/types";
 import { useLeadBrand } from "@/components/shared/CurrentUserContext";
+import { brandForLead } from "@/lib/vendiora/contact-plan";
 
 export function LeadStatusPill({ status, className }: { status: LeadStatus; className?: string }) {
   const cfg = LEAD_STATUS_CONFIG[status];
@@ -64,7 +65,7 @@ export function QuickContact({
   onCall?: () => void;
 }) {
   const tel = telHref(lead);
-  const wa = whatsappHref(lead, senderFirstName, useLeadBrand());
+  const wa = whatsappHref(lead, senderFirstName, brandForLead(lead, useLeadBrand()));
   const base = cn(
     "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     compact ? "size-9" : "h-10 px-3.5 text-sm"

@@ -14,8 +14,9 @@ import { defaultDeps as welcomeDeps, isVendioraCampaignLead, sendWelcomeKit } fr
 import { firstContactGate, isOptedOut, markOptedOut, markWaiting } from "@/lib/vendiora/wa-guard";
 import { HOLD, REPLY_GAP_MS, isOptOutText, opensReply } from "@/lib/vendiora/wa-rules";
 import { fillTemplate, type BotSettings, type Conversation, type WaMessage } from "@/lib/vendiora/types";
+import { vendioraAutomationsHere } from "@/lib/roles";
 
-const firstName = (name: string) => (name || "").trim().split(/\s+/)[0] || "";
+const firstName =(name: string) => (name || "").trim().split(/\s+/)[0] || "";
 
 function vars(bot: BotSettings, lead: Pick<Lead, "name">) {
   return {
@@ -79,6 +80,8 @@ export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}
  * Never throws (intake must not fail because of WhatsApp)
  */
 export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}): Promise<void> {
+  // An automatic first contact leaves only from the SarconX CRM (a separate instance shares the same leads)
+  if (!vendioraAutomationsHere()) return;
   // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (STOP, number connected, daily
   // cap, quiet hours for held leads): a held lead is picked up later by runFirstContactQueue. An error also means "not now".
   // Number not connected: the lead card says so once, at arrival (the queue retries every 2 minutes and writes nothing)
