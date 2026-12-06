@@ -49,6 +49,8 @@ async function main() {
       saveEvent: (async (e: { note: string | null }) => { notes.push(e.note || ""); }) as unknown as WelcomeDeps["saveEvent"],
       otherLeadsWithPhone: async () => [],
       eventsOf: async () => [],
+      consultantName: async () => "Leonardo",
+      freeSlots: async () => [],
       now: () => "2026-12-04T00:00:00.000Z",
     };
     return { result: await sendWelcomeKit(lead as Parameters<typeof sendWelcomeKit>[0], deps), notes };

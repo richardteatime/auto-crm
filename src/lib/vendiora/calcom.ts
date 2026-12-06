@@ -16,6 +16,7 @@ import { salesNoShow, task, teamIds } from "@/lib/vendiora/engine";
 import { parseCalRef } from "@/lib/vendiora/cal-links";
 import type { TaskRole, VdCall, VdClient, VendioraSettings } from "@/lib/vendiora/types";
 import { playbookPackage } from "@/lib/vendiora/playbook";
+import { sendGuideAfterBooking } from "@/lib/vendiora/welcome";
 import type { Lead } from "@/lib/leads/types";
 
 type J = Record<string, unknown>;
@@ -194,6 +195,8 @@ export async function ingestCal(e: CalEvent): Promise<{ matched: string; id?: st
         note: `${e.trigger === "BOOKING_RESCHEDULED" ? "Call spostata" : "Call prenotata"} su Cal.com: ${dt(e.start)}${e.meetingUrl ? `\nLink: ${e.meetingUrl}` : ""}${e.answers.length ? `\n\nForm pre-call:\n${e.answers.join("\n")}` : ""}`.slice(0, 3900),
         actorId: null, actorName: "Cal.com",
       }).catch(() => {});
+      // VendiOra campaign: the PDF guide goes on WhatsApp once the call is booked (once per number; not awaited, never throws)
+      void sendGuideAfterBooking(lead).catch(() => {});
       if (conv) {
         const tag = e.start.slice(0, 16);
         await saveConversation({ ...conv, seqLog: { ...(conv.seqLog ?? {}), [`calUid:${tag}`]: e.uid ?? "", ...(e.meetingUrl ? { [`calMeet:${tag}`]: e.meetingUrl } : {}) } });

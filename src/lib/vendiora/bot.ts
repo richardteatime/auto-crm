@@ -98,7 +98,8 @@ export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}):
     console.error("[vendiora wa] controlli non riusciti, primo contatto rimandato:", e instanceof Error ? e.message : e);
     return;
   }
-  // Welcome kit (welcome + confirmation + PDF guide) for the VendiOra Meta campaign; independent from the bot/playbook below
+  // First message for the VendiOra Meta campaign (consultant + two free call times; the PDF guide goes after the booking,
+  // see calcom.ts); independent from the bot/playbook below
   const welcome = await sendWelcomeKit(lead).catch(() => null);
   if (welcome?.offline) return noteWaiting(); // the number dropped between the check and the send
   try {
