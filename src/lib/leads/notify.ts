@@ -111,6 +111,38 @@ export async function sendMail(to: string[], subject: string, html: string, text
   }
 }
 
+// VendiOra's own mailbox (VENDIORA_SMTP_*). Its leads and clients never get mail from the
+// SarconX mailbox: without these variables nothing is sent to them by email (WhatsApp still goes).
+
+export function vendioraMailReady(): boolean {
+  return !!(process.env.VENDIORA_SMTP_HOST && process.env.VENDIORA_SMTP_USER && process.env.VENDIORA_SMTP_PASS);
+}
+
+/** Email to a VendiOra lead or client, from VendiOra's mailbox only. Not configured → false, nothing sent */
+export async function sendVendioraMail(to: string[], subject: string, html: string, text: string, brand = "VendiOra") {
+  if (!vendioraMailReady() || to.length === 0) return false;
+  const port = Number(process.env.VENDIORA_SMTP_PORT || 465);
+  const t = nodemailer.createTransport({
+    host: process.env.VENDIORA_SMTP_HOST,
+    port,
+    secure: port === 465,
+    auth: { user: process.env.VENDIORA_SMTP_USER, pass: process.env.VENDIORA_SMTP_PASS },
+  });
+  try {
+    await t.sendMail({
+      from: `${brand} <${process.env.VENDIORA_SMTP_FROM || process.env.VENDIORA_SMTP_USER}>`,
+      to: to.join(", "),
+      subject,
+      html,
+      text,
+    });
+    return true;
+  } catch (e) {
+    console.error("[mail vendiora]", (e as Error).message);
+    return false;
+  }
+}
+
 export const esc = (s: string | null | undefined) =>
   (s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 

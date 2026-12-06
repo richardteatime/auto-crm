@@ -96,9 +96,10 @@ export async function sendOffer(o: VdOffer): Promise<AutoResult> {
   try {
     await deliver({ phoneE164: o.phoneE164, text: offerText(s, o), leadId: o.leadId, clientId: null, note: `offerta ${o.number} inviata` });
     if (s.playbook.enabled && o.email) {
-      const { sendMail, esc } = await import("@/lib/leads/notify");
+      // From VendiOra's mailbox only, never SarconX's (not configured → WhatsApp only)
+      const { sendVendioraMail, esc } = await import("@/lib/leads/notify");
       const txt = offerText(s, o);
-      await sendMail([o.email], `${s.playbook.brand || "VendiOra"} · la tua offerta ${o.number}`, `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.55">${esc(txt).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, "<br>")}</div>`, txt).catch(() => false);
+      await sendVendioraMail([o.email], `${s.playbook.brand || "VendiOra"} · la tua offerta ${o.number}`, `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.55">${esc(txt).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, "<br>")}</div>`, txt, s.playbook.brand || "VendiOra").catch(() => false);
     }
     return { sent: true };
   } catch (e) {

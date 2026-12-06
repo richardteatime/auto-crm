@@ -10,7 +10,7 @@
 
 import { addLeadEvent, getLead, listLeads, updateLead } from "@/lib/db/leads";
 import { createNotification } from "@/lib/db/notifications";
-import { APP_URL, sendMail, sendPush, esc } from "@/lib/leads/notify";
+import { APP_URL, sendVendioraMail, sendPush, esc } from "@/lib/leads/notify";
 import { isBlockedUser } from "@/lib/roles";
 import type { Lead } from "@/lib/leads/types";
 import {
@@ -127,7 +127,8 @@ async function wa(c: Ctx, phone: string | null, text: string, ref: { leadId: str
 async function mail(c: Ctx, to: string | null, subject: string, text: string) {
   if (!to || !to.includes("@") || !text) return false;
   const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.55;color:#111">${esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, "<br>")}</div>`;
-  const ok = await sendMail([to], subject, html, text);
+  // Only from VendiOra's mailbox: not configured → not sent (and retried like a missing address)
+  const ok = await sendVendioraMail([to], subject, html, text, c.s.playbook.brand || "VendiOra");
   if (ok) inc(c, "email");
   return ok;
 }
