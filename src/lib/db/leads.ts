@@ -199,6 +199,24 @@ export async function listLeadEvents(leadId: string): Promise<LeadEvent[]> {
   return res.documents.map(toEvent);
 }
 
+/** Events of many leads in few queries (ids 100 at a time, the most one Appwrite «equal» takes), at most `max` in all */
+export async function listEventsForLeads(leadIds: readonly string[], max = 5000): Promise<LeadEvent[]> {
+  const out: LeadEvent[] = [];
+  for (let i = 0; i < leadIds.length && out.length < max; i += 100) {
+    const ids = leadIds.slice(i, i + 100);
+    let cursor: string | null = null;
+    while (out.length < max) {
+      const queries = [Query.equal("leadId", ids), Query.limit(100)];
+      if (cursor) queries.push(Query.cursorAfter(cursor));
+      const res = await databases.listDocuments(LEADS_DB_ID, COLLECTIONS.leadEvents, queries);
+      out.push(...res.documents.map(toEvent));
+      if (res.documents.length < 100) break;
+      cursor = res.documents[res.documents.length - 1].$id;
+    }
+  }
+  return out;
+}
+
 export async function addLeadEvent(e: Omit<LeadEvent, "id" | "createdAt">): Promise<LeadEvent> {
   const doc = await databases.createDocument(LEADS_DB_ID, COLLECTIONS.leadEvents, ID.unique(), {
     leadId: e.leadId,

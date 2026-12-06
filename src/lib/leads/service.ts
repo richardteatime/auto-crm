@@ -131,11 +131,11 @@ export interface OutcomeInput {
 export async function recordOutcome(lead: Lead, input: OutcomeInput, actor: Actor): Promise<Lead> {
   const cfg = OUTCOME_CONFIG[input.outcome];
   const now = new Date().toISOString();
+  // «Assente alla consulenza» is not a call made to the lead: contact times and attempts stay as they are
+  const contact = input.outcome !== "assente";
   const patch: Partial<Lead> = {
     status: cfg.status,
-    lastContactAt: now,
-    callAttempts: (lead.callAttempts ?? 0) + 1,
-    firstContactAt: lead.firstContactAt ?? now,
+    ...(contact ? { lastContactAt: now, callAttempts: (lead.callAttempts ?? 0) + 1, firstContactAt: lead.firstContactAt ?? now } : {}),
     nextActionAt: cfg.needsDate ? input.nextActionAt ?? null : null,
     nextActionNote: cfg.needsDate ? (input.outcome === "appuntamento" ? "Appuntamento" : cfg.label) : null,
     remindedAt: null,

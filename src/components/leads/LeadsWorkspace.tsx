@@ -73,10 +73,13 @@ export function LeadsWorkspace({
   leads: serverLeads,
   nowMs,
   userFirstName,
+  extra,
 }: {
   leads: Lead[];
   nowMs: number;
   userFirstName: string | null;
+  /** Rendered under the counters (VendiOra: the numbers of the partner's plan) */
+  extra?: React.ReactNode;
 }) {
   const router = useRouter();
   const [leads, setLeads] = useState(serverLeads);
@@ -161,6 +164,8 @@ export function LeadsWorkspace({
           Lead nel mese: <strong className="font-semibold text-foreground">{kpi.monthLeads}</strong>
         </span>
       </p>
+
+      {extra}
 
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label="Vista" options={VIEW_OPTS} value={view} onChange={changeView} />

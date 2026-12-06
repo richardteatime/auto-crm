@@ -29,6 +29,7 @@ export const CALL_OUTCOMES = [
   "non_risponde",
   "richiamare",
   "appuntamento",
+  "assente",
   "proposta",
   "non_interessato",
   "non_valido",
@@ -43,6 +44,8 @@ export const OUTCOME_CONFIG: Record<
   non_risponde: { label: "Non risponde", status: "da_richiamare", needsDate: true, countsAsAnswered: false },
   richiamare: { label: "Da richiamare", status: "da_richiamare", needsDate: true, countsAsAnswered: true },
   appuntamento: { label: "Appuntamento fissato", status: "appuntamento", needsDate: true, countsAsAnswered: true },
+  // The lead did not show up at the booked consultation (the plan asks to record «presenze»): back to call, nothing is sent
+  assente: { label: "Assente alla consulenza", status: "da_richiamare", needsDate: true, countsAsAnswered: false },
   proposta: { label: "Proposta inviata", status: "proposta", needsDate: true, countsAsAnswered: true },
   non_interessato: { label: "Non interessato", status: "perso", needsReason: true, countsAsAnswered: true },
   non_valido: { label: "Contatto non valido", status: "perso", countsAsAnswered: false },

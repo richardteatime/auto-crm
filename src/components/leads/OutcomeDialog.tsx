@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, PhoneOff, CalendarClock, CalendarCheck, FileText, ThumbsDown, Ban, Trophy } from "lucide-react";
+import { Loader2, PhoneOff, CalendarClock, CalendarCheck, UserX, FileText, ThumbsDown, Ban, Trophy } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +16,7 @@ const ICONS: Record<CallOutcome, typeof PhoneOff> = {
   non_risponde: PhoneOff,
   richiamare: CalendarClock,
   appuntamento: CalendarCheck,
+  assente: UserX,
   proposta: FileText,
   non_interessato: ThumbsDown,
   non_valido: Ban,
@@ -24,6 +25,7 @@ const ICONS: Record<CallOutcome, typeof PhoneOff> = {
 
 const TONE: Partial<Record<CallOutcome, string>> = {
   appuntamento: "text-violet-600 dark:text-violet-300",
+  assente: "text-amber-600 dark:text-amber-300",
   proposta: "text-indigo-600 dark:text-indigo-300",
   vinto: "text-emerald-600 dark:text-emerald-300",
   non_interessato: "text-muted-foreground",
@@ -65,7 +67,9 @@ export function OutcomeDialog({
 
   const cfg = outcome ? OUTCOME_CONFIG[outcome] : null;
   const needsDate = !!cfg?.needsDate;
-  const dateRequired = outcome === "appuntamento" || outcome === "richiamare" || outcome === "non_risponde";
+  const dateRequired = outcome === "appuntamento" || outcome === "richiamare" || outcome === "non_risponde" || outcome === "assente";
+  // «Assente alla consulenza» only makes sense for a lead with a booked consultation
+  const choices = CALL_OUTCOMES.filter((o) => o !== "assente" || lead.status === "appuntamento");
 
   async function save() {
     if (!outcome) return;
@@ -113,7 +117,7 @@ export function OutcomeDialog({
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Esito della chiamata">
-          {CALL_OUTCOMES.map((o) => {
+          {choices.map((o) => {
             const Icon = ICONS[o];
             const active = outcome === o;
             return (
@@ -126,7 +130,7 @@ export function OutcomeDialog({
                 className={cn(
                   "flex h-12 items-center gap-2.5 rounded-lg border bg-card px-3 text-left text-sm font-medium shadow-card transition-all",
                   active ? "border-primary bg-primary/[0.06] ring-4 ring-primary/12" : "hover:border-input hover:bg-muted/40",
-                  o === "vinto" && "col-span-2"
+                  o === "vinto" && choices.length % 2 === 1 && "col-span-2"
                 )}
               >
                 <Icon className={cn("size-4 shrink-0", active ? "text-primary" : TONE[o] ?? "text-muted-foreground")} />

@@ -56,6 +56,7 @@ import { LeadFormDialog, LostReasonDialog, RecallDateDialog } from "./LeadDialog
 import { useVendiora } from "@/components/shared/CurrentUserContext";
 import { LeadPackageCard } from "@/components/vendiora/LeadPackageCard";
 import { LeadWhatsappCard } from "@/components/vendiora/LeadWhatsappCard";
+import { LeadContactPlanCard } from "@/components/vendiora/LeadContactPlanCard";
 
 const fullFmt = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 const shortFmt = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
@@ -225,6 +226,8 @@ export function LeadDetail({
           <GeneralNotesCard lead={lead} onSaved={setLead} />
 
           <NextStepCard lead={lead} now={now} onSave={(iso, note) => patch({ nextActionAt: iso, nextActionNote: note }, iso ? "Prossimo contatto salvato" : "Prossimo contatto rimosso")} />
+
+          <LeadContactPlanCard lead={lead} events={serverEvents} nowMs={now} consultant={userFirstName} />
 
           <LeadWhatsappCard leadId={lead.id} />
 

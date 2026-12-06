@@ -10,7 +10,11 @@ import { users } from "@/lib/appwrite";
 import { addLeadEvent, findLeadsByPhone, listLeadEvents } from "@/lib/db/leads";
 import { addMessage, getSettings } from "@/lib/vendiora/db";
 import { isWaUnsent, waConfigured, waSend, waSendDocument } from "@/lib/vendiora/wa";
+import { CALL_EVENT, OPTOUT_EVENT_PREFIX, WELCOME_EVENT_PREFIX, isVendioraCampaignLead, welcomeFirstName } from "@/lib/vendiora/contact-plan";
 import type { Lead } from "@/lib/leads/types";
+
+// Defined in contact-plan.ts (browser-safe: the lead page uses them too), re-exported so callers keep importing them from here
+export { CALL_EVENT, WELCOME_EVENT_PREFIX, isVendioraCampaignLead, welcomeFirstName };
 
 export const GUIDE_FILE = "VendiOra_Guida_ai_percorsi.pdf";
 export const GUIDE_CAPTION = "VendiOra · Guida ai percorsi";
@@ -18,29 +22,14 @@ export const GUIDE_CAPTION = "VendiOra · Guida ai percorsi";
 export const GUIDE_SCALE_FILE = "VendiOra_Guida_Scale.pdf";
 export const GUIDE_SCALE_CAPTION = "VendiOra · Percorso Scale";
 export type WelcomeVariant = "base" | "scale";
-/** Every lead event written by sendWelcomeKit starts with this text: it is also the "already sent" marker */
-export const WELCOME_EVENT_PREFIX = "WhatsApp: benvenuto";
 /** Every lead event written by sendGuideAfterBooking starts with this text: it is also the "already sent" marker */
 export const GUIDE_EVENT_PREFIX = "WhatsApp: guida PDF";
-/** Same text as WA_OPTOUT_EVENT_PREFIX in wa-guard.ts (not imported from there: wa-guard imports this module) */
-const OPTOUT_EVENT_PREFIX = "WhatsApp: STOP";
-
-/** Cal.com event the two proposed times are read from: «Call conoscitiva VendiOra» (30 min, Google Meet, Leo's calendar) */
-export const CALL_EVENT = { user: "vendiora-call", slug: "call" } as const;
 /** At least this long between the message and the first proposed time, and between the two times */
 export const SLOT_NOTICE_MS = 2 * 3600_000;
 const LUNCH: readonly [number, number] = [12 * 60 + 30, 14 * 60 + 30]; // «in pausa pranzo»: 12:30–14:00
 const EVENING: readonly [number, number] = [18 * 60, 20 * 60]; // «verso sera»: 18:00–19:30
 const DAY_MS = 86_400_000;
 const WEEKDAYS = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
-
-/** First name, or "" when there is no real name (the intake puts the email or the phone there) */
-export function welcomeFirstName(name: string | null | undefined): string {
-  const n = (name || "").trim();
-  if (!n || n.includes("@") || /\d{3,}/.test(n) || /^senza nome$/i.test(n)) return "";
-  const first = n.split(/\s+/)[0];
-  return first.charAt(0).toUpperCase() + first.slice(1);
-}
 
 /** minuscolo, senza accenti, solo lettere e cifre separate da spazi: «ho_già_uno_store,_ma_vendo_poco» → «ho gia uno store ma vendo poco» */
 function plain(s: string): string {
@@ -162,11 +151,6 @@ export function welcomeText(p: { name?: string | null; consultant?: string | nul
     "Ho ricevuto la tua candidatura per il progetto eCommerce. Vorrei approfondire un paio di aspetti per capire se possiamo aiutarti concretamente a partire.",
     `Possiamo sentirci per una breve chiamata conoscitiva gratuita? Ti è più comodo ${p.times || "in pausa pranzo o verso sera"}?`,
   ].join("\n\n");
-}
-
-/** Leads of the VendiOra Meta campaign: e-commerce line, from the Meta form or the landing (not manual entries or bookings) */
-export function isVendioraCampaignLead(lead: Pick<Lead, "line" | "source">): boolean {
-  return lead.line === "ecommerce" && (lead.source === "meta_form" || lead.source === "landing");
 }
 
 export interface WelcomeDeps {
