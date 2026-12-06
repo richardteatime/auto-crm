@@ -17,6 +17,6 @@ export default async function LeadsPage() {
   // VendiOra CRM: the numbers of the partner's plan for the Meta campaign (one events query for all its leads)
   const campaign = vendioraEnabled() ? leads.filter(isVendioraCampaignLead) : [];
   const events = campaign.length ? await listEventsForLeads(campaign.map((l) => l.id)).catch(() => null) : null;
-  const plan = events ? <PlanKpisCard k={planKpis(campaign, events)} /> : null;
+  const plan = events ? <PlanKpisCard k={planKpis(campaign, events, now.getTime())} /> : null;
   return <LeadsWorkspace leads={leads} nowMs={now.getTime()} userFirstName={user ? firstNameOf(user.name) : null} extra={plan} />;
 }

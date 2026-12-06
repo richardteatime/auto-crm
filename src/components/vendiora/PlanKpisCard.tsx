@@ -15,14 +15,16 @@ export function PlanKpisCard({ k }: { k: PlanKpis }) {
     {
       label: "Tempo alla prima chiamata",
       value: k.medianFirstCallMs == null ? "—" : waitText(k.medianFirstCallMs),
-      sub: k.called ? `a metà dei lead chiamati · entro 5 min: ${k.calledIn5} su ${k.called}` : "nessuna chiamata registrata",
+      // The CRM only sees when the outcome is logged, not when the phone call was made
+      sub: k.called ? `a metà dei lead chiamati, fino all'esito registrato · entro 5 min: ${k.calledIn5} su ${k.called}` : "nessuna chiamata registrata",
     },
     { label: "Contatti raggiunti", value: k.reached, sub: `${pct(k.reached, k.leads)} dei lead` },
     { label: "Appuntamenti", value: k.appointments, sub: `${pct(k.appointments, k.leads)} dei lead · piano ${rate(PLAN_RATES.appointments)}` },
     {
       label: "Presenze",
       value: k.held,
-      sub: `${pct(k.held, k.appointments)} degli appuntamenti · piano ${rate(PLAN_RATES.held)}${k.noShows ? ` · assenze: ${k.noShows}` : ""}`,
+      // Only consultations whose date has passed: a booked one still ahead is neither a presence nor an absence yet
+      sub: `${pct(k.held, k.appointments - k.upcoming)} delle consulenze già passate · piano ${rate(PLAN_RATES.held)}${k.upcoming ? ` · ${k.upcoming} ancora da fare` : ""}${k.noShows ? ` · assenze: ${k.noShows}` : ""}`,
     },
     { label: "Vendite", value: k.sales, sub: `${pct(k.sales, k.held)} delle consulenze · piano ${rate(PLAN_RATES.sales)}` },
   ];

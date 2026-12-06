@@ -8,7 +8,7 @@ import {
   CADENCE, CALL_GUIDANCE, CALL_NOTE, CALL_SCRIPT, RECOVERY_TEXT, STOP_RULE, budgetAnswer, cadenceView, fillPlanText, goalPhrase,
   isPlanWelcomeNote, loggedCalls, stopReason, unfilled, wasReached, welcomeWent,
 } from "../src/lib/vendiora/contact-plan";
-import { planKpis } from "../src/lib/vendiora/plan-kpis";
+import { pct, planKpis } from "../src/lib/vendiora/plan-kpis";
 
 let n = 0;
 async function ok(name: string, fn: () => void | Promise<void>) {
@@ -172,7 +172,19 @@ async function main() {
     assert.equal(k.testFrom, null);
     assert.equal(k.leads, 4);
     assert.deepEqual([k.called, k.calledIn5, k.medianFirstCallMs], [3, 1, 20 * MIN]);
-    assert.deepEqual([k.reached, k.appointments, k.held, k.noShows, k.sales], [3, 3, 2, 1, 1]);
+    assert.deepEqual([k.reached, k.appointments, k.upcoming, k.held, k.noShows, k.sales], [3, 3, 0, 2, 1, 1]);
+  });
+  await ok("numeri del piano: le consulenze ancora da fare non contano tra le presenze", () => {
+    const now = T0 + 48 * H;
+    const later = meta({ id: "f", status: "appuntamento", nextActionAt: iso(now + 24 * H) });
+    const passed = meta({ id: "p", status: "appuntamento", nextActionAt: iso(now - H), createdAt: iso(T0 + H) });
+    const held = meta({ id: "h", status: "proposta", createdAt: iso(T0 + 2 * H) });
+    const k = planKpis([later, passed, held], [], now);
+    assert.deepEqual([k.appointments, k.upcoming, k.held], [3, 1, 1]);
+    assert.equal(pct(k.held, k.appointments - k.upcoming), "50%");
+    // Same leads a day later: the booked one is now in the past too
+    const after = planKpis([later, passed, held], [], now + 25 * H);
+    assert.equal(after.upcoming, 0);
   });
   await ok("numeri del piano: il test parte dal primo lead col nuovo WhatsApp", () => {
     const old = meta({ id: "old", status: "vinto" });
@@ -182,6 +194,7 @@ async function main() {
     const k = planKpis([old, first, second], events);
     assert.equal(k.testFrom, iso(T0 + 24 * H));
     assert.deepEqual([k.leads, k.appointments, k.sales, k.called, k.medianFirstCallMs], [2, 1, 0, 0, null]);
+    assert.equal(k.upcoming, 1); // booked without a date: not counted as passed
   });
 
   console.log(`\n${n} prove superate`);

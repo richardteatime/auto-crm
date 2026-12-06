@@ -24,12 +24,14 @@ export interface PlanKpis {
   medianFirstCallMs: number | null;
   reached: number;
   appointments: number;
+  /** Booked leads whose consultation is still ahead (status «appuntamento», date missing or in the future): left out of the presence rate */
+  upcoming: number;
   held: number;
   noShows: number;
   sales: number;
 }
 
-export function planKpis(allLeads: readonly Lead[], events: readonly LeadEvent[]): PlanKpis {
+export function planKpis(allLeads: readonly Lead[], events: readonly LeadEvent[], nowMs: number = Date.now()): PlanKpis {
   const byLead = new Map<string, LeadEvent[]>();
   for (const e of events) {
     const list = byLead.get(e.leadId);
@@ -43,13 +45,14 @@ export function planKpis(allLeads: readonly Lead[], events: readonly LeadEvent[]
   const counted = from == null ? campaign : campaign.filter((l) => Date.parse(l.createdAt) >= from);
 
   const waits: number[] = [];
-  const k = { reached: 0, appointments: 0, held: 0, noShows: 0, sales: 0 };
+  const k = { reached: 0, appointments: 0, upcoming: 0, held: 0, noShows: 0, sales: 0 };
   for (const l of counted) {
     const ev = evOf(l);
     const first = loggedCalls(ev)[0];
     if (first) waits.push(Math.max(0, Date.parse(first.createdAt) - Date.parse(l.createdAt)));
     if (wasReached(ev)) k.reached++;
     if (BOOKED_OR_LATER.includes(l.status) || ev.some((e) => e.toStatus === "appuntamento")) k.appointments++;
+    if (l.status === "appuntamento" && !(l.nextActionAt && Date.parse(l.nextActionAt) <= nowMs)) k.upcoming++;
     if (consultationHeld(l, ev)) k.held++;
     if (ev.some((e) => (e.type === "call" && e.outcome === "assente") || (e.note || "").startsWith(NO_SHOW_NOTE))) k.noShows++;
     if (l.status === "vinto") k.sales++;
