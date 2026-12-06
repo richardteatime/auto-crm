@@ -29,6 +29,9 @@ export const DisconnectReason = {
 };
 export const Browsers = { macOS: (name) => ["Mac OS", name, "0"] };
 export const fetchLatestBaileysVersion = async () => ({ version: [2, 3000, 0] });
+// Come la libreria vera: se non riesce a leggere WhatsApp Web non lancia errori, rende la sua predefinita con isLatest false
+export const fetchLatestWaWebVersion = async () =>
+  process.env.FAKE_WAWEB === "fail" ? { version: [2, 3000, 1], isLatest: false, error: { message: "finto" } } : { version: [2, 3000, 999], isLatest: true };
 export const normalizeMessageContent = (m) => m;
 export async function useMultiFileAuthState(dir) {
   const file = join(dir, "creds.json");
@@ -40,14 +43,14 @@ export async function useMultiFileAuthState(dir) {
 const sockets = [];
 process.on("message", (m) => sockets[m.n].emit(m.event, m.data));
 
-export default function makeWASocket({ auth }) {
+export default function makeWASocket({ auth, version }) {
   const handlers = {};
   const emit = (event, data) => (handlers[event] || []).forEach((f) => f(data));
   const ev = { on: (event, f) => (handlers[event] ||= []).push(f) };
   ev.on("creds.update", (u) => Object.assign(auth.creds, u)); // la libreria vera fa lo stesso, per prima
   const n = sockets.push({ emit }) - 1;
   setTimeout(() => emit("connection.update", auth.creds.me ? { connection: "open" } : { qr: "qr-finto" }), 20);
-  process.send({ n, login: Boolean(auth.creds.me) });
+  process.send({ n, login: Boolean(auth.creds.me), version });
   return {
     ev, signalRepository: {}, get user() { return auth.creds.me; },
     end() {}, logout: async () => {}, onWhatsApp: async () => [], sendPresenceUpdate: async () => {},
@@ -79,10 +82,11 @@ const freePort = () => new Promise((resolve) => {
 });
 
 /** Una copia di server.mjs con i pacchetti finti e una cartella /data tutta sua */
-async function gateway(t, creds) {
+async function gateway(t, creds, { env = {}, savedVersion } = {}) {
   const root = mkdtempSync(join(tmpdir(), "wa-gateway-prova-"));
   const data = join(root, "data");
   const credsFile = join(data, "session", "creds.json");
+  const versionFile = join(data, "wa-version.json");
   const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
   for (const [name, code] of [["@whiskeysockets/baileys", FAKE_BAILEYS], ["pino", FAKE_PINO], ["qrcode", FAKE_QRCODE]]) {
     put(join(root, "node_modules", name, "package.json"), JSON.stringify({ name, type: "module", exports: "./index.js" }));
@@ -90,8 +94,10 @@ async function gateway(t, creds) {
   }
   copyFileSync(SERVER, join(root, "server.mjs"));
   if (creds) put(credsFile, JSON.stringify(creds));
+  if (savedVersion) put(versionFile, JSON.stringify(savedVersion));
 
   const g = { sockets: [], child: null, stderr: "" };
+  g.savedVersion = () => (existsSync(versionFile) ? JSON.parse(readFileSync(versionFile, "utf8")) : null);
   const port = await freePort();
   const api = async (path, method = "GET") => {
     const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "X-WA-Secret": SECRET } });
@@ -102,7 +108,7 @@ async function gateway(t, creds) {
     g.sockets.length = 0;
     g.child = spawn(process.execPath, ["server.mjs"], {
       cwd: root, stdio: ["ignore", "ignore", "pipe", "ipc"],
-      env: { PATH: process.env.PATH, PORT: String(port), WA_GATEWAY_SECRET: SECRET, DATA_DIR: data },
+      env: { PATH: process.env.PATH, PORT: String(port), WA_GATEWAY_SECRET: SECRET, DATA_DIR: data, ...env },
     });
     g.child.on("message", (m) => g.sockets.push(m));
     g.child.stderr.on("data", (d) => { g.stderr += d; });
@@ -209,6 +215,34 @@ describe("sessione WhatsApp del gateway", { concurrency: true }, () => {
       assert.equal(g.savedCreds(), null);
     });
   }
+
+  test("versione: usa quella attuale di WhatsApp Web e la salva", async (t) => {
+    const g = await gateway(t, QR_SESSION);
+    await g.waitSockets(1, 2000);
+    assert.deepEqual(g.sockets[0].version, [2, 3000, 999]);
+    assert.deepEqual(g.savedVersion(), [2, 3000, 999]);
+  });
+
+  for (const [caso, savedVersion, expected] of [
+    ["nessuna salvata: quella fissata nel codice", undefined, [2, 3000, 1057611741]],
+    ["usa l'ultima letta", [2, 3000, 1234], [2, 3000, 1234]],
+  ]) {
+    test(`versione, WhatsApp Web non risponde (${caso}), mai la predefinita della libreria`, async (t) => {
+      const g = await gateway(t, QR_SESSION, { env: { FAKE_WAWEB: "fail" }, savedVersion });
+      await g.waitSockets(1, 2000);
+      assert.deepEqual(g.sockets[0].version, expected);
+      assert.notDeepEqual(g.sockets[0].version, [2, 3000, 1]);
+    });
+  }
+
+  test("versione rifiutata (405): la sessione resta, si vede il motivo e si riprova", async (t) => {
+    const g = await connected(t);
+    g.drop(405);
+    assert.match((await g.waitStatus("reconnecting")).reason, /versione/);
+    await g.waitSockets(2);
+    assert.equal((await g.waitStatus("connected")).reason, null);
+    assert.deepEqual(g.savedCreds(), QR_SESSION);
+  });
 
   for (const [code, reason] of [[440, "sessione aperta altrove"], [403, "numero bloccato o limitato da WhatsApp"]]) {
     test(`chiusura ${code} («${reason}»): si ferma e tiene la sessione`, async (t) => {

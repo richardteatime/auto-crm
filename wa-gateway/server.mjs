@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node
 import { join } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import makeWASocket, {
-  Browsers, DisconnectReason, fetchLatestBaileysVersion, normalizeMessageContent, useMultiFileAuthState,
+  Browsers, DisconnectReason, fetchLatestWaWebVersion, normalizeMessageContent, useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
@@ -15,6 +15,10 @@ const INBOUND = process.env.CRM_INBOUND_URL || "";
 const DATA = process.env.DATA_DIR || "/data";
 const SESSION = join(DATA, "session");
 const LIDMAP = join(DATA, "lidmap.json");
+const VERSIONFILE = join(DATA, "wa-version.json");
+// Versione di WhatsApp Web verificata il 06/12/2026. Con quella predefinita di Baileys 7.0.0-rc14
+// WhatsApp chiude ogni accesso con 405 («Connection Failure») e il bot non si ricollega piu'.
+const PINNED_VERSION = [2, 3000, 1057611741];
 const log = pino({ level: process.env.LOG_LEVEL || "info" });
 
 if (!SECRET) { log.fatal("WA_GATEWAY_SECRET mancante"); process.exit(1); }
@@ -34,6 +38,26 @@ function saveLid(lid, phone) {
   if (!lid || !phone || lidMap[lid] === phone) return;
   lidMap[lid] = phone;
   try { writeFileSync(LIDMAP, JSON.stringify(lidMap)); } catch (e) { log.warn({ e: e.message }, "lidmap"); }
+}
+
+// Versione dichiarata a WhatsApp a ogni apertura: quella attuale di WhatsApp Web, se si riesce a leggerla,
+// altrimenti l'ultima letta (salvata in /data), altrimenti quella fissata qui sopra. Mai la predefinita
+// della libreria, che WhatsApp ha smesso di accettare.
+const okVersion = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isInteger(n) && n >= 0);
+let lastVersion = null;
+try { const v = JSON.parse(readFileSync(VERSIONFILE, "utf8")); if (okVersion(v)) lastVersion = v; } catch { lastVersion = null; }
+async function pickVersion() {
+  // al massimo 10 s: se WhatsApp Web non risponde non si resta bloccati, si usa il ripiego
+  const r = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (r?.isLatest === true && okVersion(r.version)) {
+    if (String(r.version) !== String(lastVersion)) {
+      lastVersion = r.version;
+      try { writeFileSync(VERSIONFILE, JSON.stringify(r.version)); } catch (e) { log.warn({ e: e.message }, "versione non salvata"); }
+    }
+    return { version: r.version, source: "whatsapp web" };
+  }
+  if (lastVersion) return { version: lastVersion, source: "ultima letta" };
+  return { version: PINNED_VERSION, source: "fissata nel codice" };
 }
 
 function setState(s) {
@@ -71,7 +95,8 @@ async function open() {
   mkdirSync(SESSION, { recursive: true, mode: 0o700 });
   if (state.status !== "reconnecting") setState({ status: "connecting", reason: null });
   const { state: auth, saveCreds } = await useMultiFileAuthState(SESSION);
-  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+  const { version, source } = await pickVersion();
+  log.info({ version: version.join("."), source }, "versione WhatsApp");
   const s = makeWASocket({
     version, auth,
     browser: Browsers.macOS("Desktop"),
@@ -90,7 +115,7 @@ async function open() {
       retries = 0;
       setState({ status: "connected", reason: null, qr: null, phone: phoneOfJid((s.user?.id || "").replace(/:\d+@/, "@")) || digits((s.user?.id || "").split(":")[0]) });
     }
-    if (u.connection === "close") onClose(s, u.lastDisconnect?.error?.output?.statusCode, auth.creds);
+    if (u.connection === "close") onClose(s, u.lastDisconnect?.error, auth.creds);
   });
   s.ev.on("messages.upsert", async ({ messages, type }) => {
     for (const m of messages) {
@@ -99,9 +124,11 @@ async function open() {
   });
 }
 
-function onClose(s, code, creds) {
+function onClose(s, err, creds) {
   if (sock !== s) return;
   sock = null;
+  const code = err?.output?.statusCode;
+  log.warn({ code, e: err?.message, reason: err?.data?.reason }, "connessione chiusa");
   if (stopped) return setState({ status: "disconnected", reason: "stopped", qr: null });
   // badSession (500) qui non c'e': in Baileys e' il codice di ripiego per errori generici del websocket e dello stream.
   if ([DisconnectReason.loggedOut, DisconnectReason.multideviceMismatch].includes(code)) {
@@ -113,6 +140,8 @@ function onClose(s, code, creds) {
   if (code === DisconnectReason.forbidden) { stopped = true; return setState({ status: "disconnected", reason: "numero bloccato o limitato da WhatsApp", qr: null }); }
   // 408 e' sia «QR scaduto» sia «rete persa»: ci si ferma solo se il QR non e' mai stato inquadrato
   if (code === DisconnectReason.timedOut && !paired(creds)) { stopped = true; return setState({ status: "disconnected", reason: "QR scaduto", qr: null }); }
+  // 405: WhatsApp rifiuta la versione dichiarata. La sessione resta; al prossimo tentativo si rilegge la versione.
+  if (code === 405) setState({ reason: "WhatsApp ha rifiutato la versione del programma, riprovo" });
   schedule(code === DisconnectReason.restartRequired ? 300 : undefined);
 }
 
