@@ -8,6 +8,7 @@
 //   database (e.g. CRM Matteo) sets QUOTE_CRON_ENABLED=1; the preview sets neither.
 // - Vendiora automatic WhatsApp (call reminders, offer follow-ups/expiry, end of coaching):
 //   only with LEAD_CRON_ENABLED=1 in the SarconX CRM (vendioraAutomationsHere), so one instance sends them.
+//   The same round checks that the WhatsApp number is connected and alerts the team if not (wa-watch.ts).
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -61,6 +62,9 @@ export async function register() {
       try {
         const { vendioraAutomationsHere } = await import("@/lib/roles");
         if (!vendioraAutomationsHere()) return; // never in a separate instance, even with LEAD_CRON_ENABLED=1 there
+        // WhatsApp still connected? The team is alerted when it stays down (see wa-watch.ts)
+        const { runWaWatch } = await import("@/lib/vendiora/wa-watch");
+        await runWaWatch().catch((e) => console.error("[wa watch]", e instanceof Error ? e.message : e));
         // First contacts that were held back (see wa-guard.ts) go out here, never at night
         const { runFirstContactQueue } = await import("@/lib/vendiora/wa-guard");
         const q = await runFirstContactQueue().catch((e) => { console.error("[vendiora wa queue]", e instanceof Error ? e.message : e); return null; });

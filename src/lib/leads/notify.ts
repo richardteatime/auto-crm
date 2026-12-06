@@ -169,6 +169,44 @@ function alertGroups(): [string, string[]][] {
   return [...byBase];
 }
 
+/** LEAD_ALERT_EMAILS plus the comma list `extra`, without duplicates, grouped by the CRM each one opens */
+export function teamAlertGroups(extra?: string): [string, string[]][] {
+  const seen = new Set<string>();
+  const byBase = new Map<string, string[]>();
+  for (const r of [...emailList(process.env.LEAD_ALERT_EMAILS), ...emailList(extra)]) {
+    const key = r.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const base = alertBase(r);
+    byBase.set(base, [...(byBase.get(base) ?? []), r]);
+  }
+  return [...byBase];
+}
+
+/**
+ * VendiOra WhatsApp down / connected again: email to LEAD_ALERT_EMAILS + WA_ALERT_EMAILS (each with the link
+ * to its own CRM) and a notification to every subscribed device. `onlyTo`: just that person (test).
+ */
+export async function notifyTeamWaStatus(
+  msg: { subject: string; lines: string[]; push: { title: string; body: string } },
+  onlyTo?: { email: string; userId: string },
+): Promise<{ groups: number; mailed: number; pushed: number }> {
+  const path = "/vendiora/whatsapp";
+  const groups: [string, string[]][] = onlyTo ? [[APP_URL, [onlyTo.email]]] : teamAlertGroups(process.env.WA_ALERT_EMAILS);
+  const sent = await Promise.all(
+    groups.map(([base, to]) => {
+      const url = `${base}${path}`;
+      const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
+        ${msg.lines.map((l) => `<p style="margin:0 0 10px">${esc(l)}</p>`).join("")}
+        <p style="margin:16px 0"><a href="${url}" style="background:#c2410c;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Apri WhatsApp nel CRM</a></p>
+      </div>`;
+      return sendMail(to, msg.subject, html, `${msg.lines.join("\n\n")}\n\n${url}`);
+    }),
+  );
+  const pushed = await sendPush({ ...msg.push, url: path, tag: "wa-status" }, onlyTo ? [onlyTo.userId] : undefined).catch(() => 0);
+  return { groups: groups.length, mailed: sent.filter(Boolean).length, pushed };
+}
+
 export async function notifyNewLead(lead: Lead): Promise<void> {
   const summary = leadSummary(lead);
   const line = lineLabel(lead);
