@@ -20,6 +20,12 @@ export const WA_OPTOUT_EVENT_PREFIX = "WhatsApp: STOP";
 /** Lead events that mean "an automatic first contact was already tried" (sent or failed) */
 const ATTEMPT_PREFIXES = [WELCOME_EVENT_PREFIX, "WhatsApp: primo messaggio", "WhatsApp: il bot ha mandato il primo messaggio"];
 
+/** An automatic first contact was already tried for this lead (sent or failed), or it already has a WhatsApp chat */
+export async function firstContactTried(leadId: string): Promise<boolean> {
+  if ((await listLeadEvents(leadId)).some((e) => ATTEMPT_PREFIXES.some((p) => (e.note || "").startsWith(p)))) return true;
+  return !!(await getConversationByLead(leadId));
+}
+
 export const dailyCap = (): number => {
   const n = Number(process.env.WA_DAILY_FIRST_CONTACTS);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 40;
@@ -97,8 +103,7 @@ export async function runFirstContactQueue(max = 3, now: Date = new Date()): Pro
   let waiting = 0;
   for (const lead of candidates) {
     if (sent >= max) { waiting++; continue; }
-    if ((await listLeadEvents(lead.id)).some((e) => ATTEMPT_PREFIXES.some((p) => (e.note || "").startsWith(p)))) continue;
-    if (await getConversationByLead(lead.id)) continue;
+    if (await firstContactTried(lead.id)) continue;
     const gate = await firstContactGate(lead, now);
     if (!gate.ok) {
       if (gate.reason === HOLD.stop) continue;

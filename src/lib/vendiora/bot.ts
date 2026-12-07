@@ -11,7 +11,7 @@ import {
 } from "@/lib/vendiora/db";
 import { isWaOffline, waConfigured, waSend } from "@/lib/vendiora/wa";
 import { defaultDeps as welcomeDeps, isVendioraCampaignLead, sendWelcomeKit } from "@/lib/vendiora/welcome";
-import { firstContactGate, isOptedOut, markOptedOut, markWaiting } from "@/lib/vendiora/wa-guard";
+import { firstContactGate, firstContactTried, isOptedOut, markOptedOut, markWaiting } from "@/lib/vendiora/wa-guard";
 import { HOLD, REPLY_GAP_MS, isOptOutText, opensReply } from "@/lib/vendiora/wa-rules";
 import { fillTemplate, type BotSettings, type Conversation, type WaMessage } from "@/lib/vendiora/types";
 import { vendioraAutomationsHere } from "@/lib/roles";
@@ -107,6 +107,32 @@ async function startOnce(lead: Lead, opts: { force?: boolean }): Promise<{ start
   return { started: true };
 }
 
+// First contacts one at a time in this server (only the main CRM sends them, see vendioraAutomationsHere): the checks of
+// one lead read what the previous one wrote. Leads arriving together used to pass the checks all at once (load test
+// 07/12: 45 at once → 45 messages with a daily cap of 40; the same person through two forms at once → two welcomes).
+// Kept on globalThis: Next can load this module more than once in the same server.
+type FirstContactLine = { tail: Promise<unknown>; maxWaitMs?: number };
+const firstContacts: FirstContactLine =
+  ((globalThis as { __vendioraFirstContacts?: FirstContactLine }).__vendioraFirstContacts ??= { tail: Promise.resolve() });
+/**
+ * A first contact that hangs past this does not hold up the ones after it (WhatsApp waits 25 s at most per call).
+ * maxWaitMs on the line above replaces it, in tests only
+ */
+export const FIRST_CONTACT_MAX_WAIT_MS = 90_000;
+
+function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = firstContacts.tail; // never rejects
+  const run = prev.then(fn);
+  const wait = firstContacts.maxWaitMs ?? FIRST_CONTACT_MAX_WAIT_MS;
+  // the next one starts when this one ends, or `wait` after this one started if it hangs
+  firstContacts.tail = prev.then(() => new Promise<void>((done) => {
+    const timer = setTimeout(done, wait);
+    const end = () => { clearTimeout(timer); done(); };
+    run.then(end, end);
+  }));
+  return run;
+}
+
 /**
  * Called by the intake right after a lead arrives (onArrival), and by the queue for a held one (wa-guard.ts).
  * Never throws (intake must not fail because of WhatsApp)
@@ -114,6 +140,10 @@ async function startOnce(lead: Lead, opts: { force?: boolean }): Promise<{ start
 export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}): Promise<void> {
   // An automatic first contact leaves only from the SarconX CRM (a separate instance shares the same leads)
   if (!vendioraAutomationsHere()) return;
+  return oneAtATime(() => firstContact(lead, opts));
+}
+
+async function firstContact(lead: Lead, opts: { onArrival?: boolean }): Promise<void> {
   // Nothing automatic is on: nothing to hold back or send. Otherwise the guard decides (STOP, number connected, daily
   // cap, quiet hours for held leads): a held lead is picked up later by runFirstContactQueue. An error also means "not now".
   // Number not connected: the lead card says so once, at arrival (the queue retries every 2 minutes and writes nothing)
@@ -123,6 +153,9 @@ export async function onNewLead(lead: Lead, opts: { onArrival?: boolean } = {}):
   try {
     const s = await getSettings();
     if (!welcomeDeps.enabled() && !s.bot.enabled && !s.playbook.enabled) return;
+    // Checked here, in line, not only by the queue: after a burst of arrivals a lead can still be waiting its turn when
+    // the queue (every 2 minutes, leads older than 90 s) picks it up, so the same lead is in line twice
+    if (await firstContactTried(lead.id)) return;
     const gate = await firstContactGate(lead, new Date(), opts);
     if (!gate.ok) {
       console.log(`[vendiora wa] ${lead.id}: primo contatto rimandato (${gate.reason})`);
