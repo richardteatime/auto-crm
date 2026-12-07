@@ -7,7 +7,7 @@ import { sendPush, emailLeadReply, APP_URL } from "@/lib/leads/notify";
 import { normalizePhone } from "@/lib/leads/intake";
 import type { Lead } from "@/lib/leads/types";
 import {
-  addMessage, findConversation, getConversationByLead, getSettings, listMessages, saveConversation,
+  addMessage, findConversation, getConversationByLead, getSettings, listConversationsByLead, listMessages, saveConversation,
 } from "@/lib/vendiora/db";
 import { isWaOffline, waConfigured, waSend } from "@/lib/vendiora/wa";
 import { defaultDeps as welcomeDeps, isVendioraCampaignLead, sendWelcomeKit } from "@/lib/vendiora/welcome";
@@ -39,14 +39,44 @@ async function sendAndLog(phoneE164: string, text: string, leadId: string | null
   return r;
 }
 
+// One start at a time per card. On 07/12 nine requests to start the bot for the same contact arrived before the first
+// greeting had left: each found no chat yet, so nine greetings went out and nine chats were saved.
+// Kept on globalThis: Next can load this module more than once in the same server (routes, instrumentation).
+const starting: Set<string> = ((globalThis as { __vendioraBotStarting?: Set<string> }).__vendioraBotStarting ??= new Set<string>());
+/** A start or a restart is refused if the bot wrote to the card less than this long ago */
+export const BOT_RESTART_GAP_MS = 10 * 60_000;
+const OPEN: Conversation["state"][] = ["attivo", "in_attesa", "programmato"];
+
 export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}): Promise<{ started: boolean; reason?: string }> {
+  // checked and taken before any await: two calls can't both get past this line
+  if (starting.has(lead.id)) return { started: false, reason: "avvio già in corso" };
+  starting.add(lead.id);
+  try {
+    return await startOnce(lead, opts);
+  } finally {
+    starting.delete(lead.id);
+  }
+}
+
+async function startOnce(lead: Lead, opts: { force?: boolean }): Promise<{ started: boolean; reason?: string }> {
+  // The lock above holds inside one server: the other CRM instance (CRM Matteo) shares the same contacts
+  if (!vendioraAutomationsHere()) return { started: false, reason: "il bot si avvia solo dal CRM principale" };
   const settings = await getSettings();
   const bot = settings.bot;
-  if (!opts.force && !bot.enabled) return { started: false, reason: "bot spento" };
+  // Off means off, by hand too (07/12: the bot was off and the button still made it write)
+  if (!bot.enabled) return { started: false, reason: "bot spento" };
   if (!waConfigured()) return { started: false, reason: "WhatsApp non configurato" };
   if (!lead.phoneE164) return { started: false, reason: "il lead non ha un numero valido" };
-  const existing = await getConversationByLead(lead.id);
+  const convs = await listConversationsByLead(lead.id);
+  const existing = convs[0] ?? null; // the newest: the one an answer reaches
   if (existing && !opts.force) return { started: false, reason: "già contattato" };
+  // By hand only: the automatic start (new lead) already stops at «già contattato» and right after the welcome kit
+  if (opts.force) {
+    const lastBot = (await listMessages({ leadId: lead.id })).filter((m) => m.direction === "out" && m.author === "bot").pop();
+    if (lastBot && Date.now() - Date.parse(lastBot.at) < BOT_RESTART_GAP_MS) {
+      return { started: false, reason: "il bot ha scritto a questo contatto pochi minuti fa" };
+    }
+  }
 
   const v = vars(bot, lead);
   const first = bot.questions[0];
@@ -63,6 +93,8 @@ export async function startBotForLead(lead: Lead, opts: { force?: boolean } = {}
     lastInboundAt: existing?.lastInboundAt ?? null,
     handoffAt: first ? null : new Date().toISOString(),
   });
+  // copies left by an old double start: only the chat above stays open
+  for (const c of convs.slice(1)) if (OPEN.includes(c.state)) await saveConversation({ ...c, state: "fermo" });
   const now = new Date().toISOString();
   await updateLead(lead.id, {
     firstContactAt: lead.firstContactAt ?? now,
@@ -262,6 +294,12 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
     return { handled: r };
   }
 
+  // Bot switched off in the settings: it asks nothing more, not even in a chat started by hand (07/12: a contact got
+  // the next question with the bot off). A person takes over and the alert below says the lead wrote.
+  if (!bot.enabled && (conv.state === "in_attesa" || conv.state === "attivo")) {
+    conv = await saveConversation({ ...conv, state: "passato", handoffAt: conv.handoffAt ?? at });
+  }
+
   if (conv.state === "in_attesa" || conv.state === "attivo") {
     const q = bot.questions[conv.step];
     // Lead answered several messages in a row: append to the same answer
@@ -319,10 +357,18 @@ export async function sendFromCrm(lead: Lead, text: string, actorName: string) {
     lastInboundAt: conv?.lastInboundAt ?? null,
     handoffAt: conv?.handoffAt ?? now,
   });
+  await setBotState(lead.id, "passato"); // other open copies of an old double start: an answer must not reach the bot
   await updateLead(lead.id, { lastContactAt: now, firstContactAt: lead.firstContactAt ?? now });
 }
 
-export async function setBotState(leadId: string, state: "fermo" | "passato") {
-  const conv = await getConversationByLead(leadId);
-  if (conv) await saveConversation({ ...conv, state });
+/** «Prendo io»: every open chat of the card stops, not just the first one found (a double start can leave several,
+ *  and an answer reaches the newest). Returns how many were stopped. */
+export async function setBotState(leadId: string, state: "fermo" | "passato"): Promise<number> {
+  let stopped = 0;
+  for (const c of await listConversationsByLead(leadId)) {
+    if (!OPEN.includes(c.state)) continue;
+    await saveConversation({ ...c, state });
+    stopped++;
+  }
+  return stopped;
 }

@@ -14,6 +14,8 @@ export function WaChat({ leadId, height = "h-[420px]" }: { leadId: string; heigh
   const [conv, setConv] = useState<Conversation | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [botBusy, setBotBusy] = useState(false);
+  const botLock = useRef(false);
   const box = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => api<{ messages: WaMessage[]; conversation: Conversation | null }>(`/api/vendiora/chat?leadId=${leadId}`)
@@ -29,8 +31,14 @@ export function WaChat({ leadId, height = "h-[420px]" }: { leadId: string; heigh
     try { await api("/api/vendiora/wa/send", { json: { leadId, text } }); setText(""); await load(); } catch (err) { toast.error((err as Error).message); } finally { setBusy(false); }
   }
   async function bot(action: "start" | "stop") {
-    if (action === "start" && conv && !confirm("Far ripartire il bot da capo con questo lead?")) return;
-    try { await api("/api/vendiora/wa/bot", { json: { leadId, action } }); toast.success(action === "start" ? "Bot avviato" : "Bot fermato"); load(); } catch (err) { toast.error((err as Error).message); }
+    // One request at a time: clicks while the first was still running sent the greeting again (07/12)
+    if (botLock.current) return;
+    if (action === "start" && !confirm(conv
+      ? "Far ripartire il bot da capo con questo lead? Gli arriva di nuovo il primo messaggio."
+      : "Avviare il bot con questo lead? Gli arriva subito un messaggio WhatsApp.")) return;
+    botLock.current = true;
+    setBotBusy(true);
+    try { await api("/api/vendiora/wa/bot", { json: { leadId, action } }); toast.success(action === "start" ? "Bot avviato" : "Bot fermato"); load(); } catch (err) { toast.error((err as Error).message); } finally { botLock.current = false; setBotBusy(false); }
   }
 
   return (
@@ -38,8 +46,8 @@ export function WaChat({ leadId, height = "h-[420px]" }: { leadId: string; heigh
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
         <span className="flex items-center gap-1.5 text-muted-foreground"><Bot className="size-3.5" />{conv ? BOT_STATE_LABELS[conv.state] : "Il bot non ha ancora scritto"}</span>
         <span className="flex gap-1">
-          {conv && (conv.state === "attivo" || conv.state === "in_attesa") && <Button size="xs" variant="outline" onClick={() => bot("stop")}><Hand /> Prendo io</Button>}
-          <Button size="xs" variant="ghost" onClick={() => bot("start")}><Play /> {conv ? "Riavvia bot" : "Avvia bot"}</Button>
+          {conv && (conv.state === "attivo" || conv.state === "in_attesa") && <Button size="xs" variant="outline" disabled={botBusy} onClick={() => bot("stop")}><Hand /> Prendo io</Button>}
+          <Button size="xs" variant="ghost" disabled={botBusy} onClick={() => bot("start")}>{botBusy ? <Loader2 className="animate-spin" /> : <Play />} {conv ? "Riavvia bot" : "Avvia bot"}</Button>
         </span>
       </div>
       <div ref={box} className={cn("space-y-1.5 overflow-y-auto rounded-lg bg-[#efeae2] p-3 dark:bg-[#0b141a]", height)}>

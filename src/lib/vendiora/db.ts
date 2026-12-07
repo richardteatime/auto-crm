@@ -384,6 +384,15 @@ export async function getConversationByLead(leadId: string): Promise<Conversatio
   return res.documents[0] ? toConversation(res.documents[0] as Doc) : null;
 }
 
+/** Every chat of one card, newest first (the newest is the one an answer reaches, see findConversation).
+ *  A double start used to leave several. */
+export async function listConversationsByLead(leadId: string): Promise<Conversation[]> {
+  const res = await databases.listDocuments(LEADS_DB_ID, VD.conversations, [
+    Query.equal("leadId", leadId), Query.orderDesc("$createdAt"), Query.limit(100),
+  ]);
+  return (res.documents as Doc[]).map(toConversation);
+}
+
 export async function findConversation(phoneE164: string | null, chatId: string | null): Promise<Conversation | null> {
   if (phoneE164) {
     const res = await databases.listDocuments(LEADS_DB_ID, VD.conversations, [
