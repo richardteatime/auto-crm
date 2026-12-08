@@ -6,7 +6,7 @@
 // - Quote expiry alerts (3 days before + expiry day, unpaid quotes): where
 //   LEAD_CRON_ENABLED=1 or QUOTE_CRON_ENABLED=1. Each CRM instance with its own
 //   database (e.g. CRM Matteo) sets QUOTE_CRON_ENABLED=1; the preview sets neither.
-// - Vendiora automatic WhatsApp (call reminders, offer follow-ups/expiry, end of coaching):
+// - Vendiora automatic WhatsApp (call reminders, offer follow-ups/expiry, end of coaching, lead follow-ups +48/+72 h):
 //   only with LEAD_CRON_ENABLED=1 in the SarconX CRM (vendioraAutomationsHere), so one instance sends them.
 //   The same round checks that the WhatsApp number is connected and alerts the team if not (wa-watch.ts).
 
@@ -77,8 +77,12 @@ export async function register() {
           if (Object.keys(r).length) console.log(`[vendiora playbook] ${JSON.stringify(r)}`);
         } else {
           const { runVendioraAutomations } = await import("@/lib/vendiora/automations");
-          const r = await runVendioraAutomations();
-          if (r.reminders || r.followups || r.expired || r.coachingEnd) console.log(`[vendiora auto] ${JSON.stringify(r)}`);
+          const r = await runVendioraAutomations().catch((e) => { console.error("[vendiora auto]", e instanceof Error ? e.message : e); return null; });
+          if (r && (r.reminders || r.followups || r.expired || r.coachingEnd)) console.log(`[vendiora auto] ${JSON.stringify(r)}`);
+          // Lead follow-ups of the partner's plan (+48 h, +72 h): off until switched on in Vendiora settings (see followups.ts)
+          const { runLeadFollowups } = await import("@/lib/vendiora/followups");
+          const f = await runLeadFollowups().catch((e) => { console.error("[vendiora follow-up]", e instanceof Error ? e.message : e); return null; });
+          if (f?.tried) console.log(`[vendiora follow-up] ${JSON.stringify(f)}`);
         }
       } catch (e) {
         console.error("[vendiora auto]", e instanceof Error ? e.message : e);

@@ -132,7 +132,7 @@ export async function calFreeSlots(now: Date): Promise<string[]> {
 }
 
 /** First name of the person the lead is assigned to; else the «referente» in the Vendiora bot settings; else "" */
-async function assignedConsultant(lead: Pick<Lead, "assignedTo">): Promise<string> {
+export async function assignedConsultant(lead: Pick<Lead, "assignedTo">): Promise<string> {
   if (lead.assignedTo) {
     const n = await users.get(lead.assignedTo).then((u) => welcomeFirstName(u.name), () => "");
     if (n) return n;

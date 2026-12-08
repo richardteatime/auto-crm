@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
 import type { Lead, LeadEvent } from "@/lib/leads/types";
 import {
   BOOKING_URL, CADENCE_INTRO, CADENCE_TITLE, CALL_GUIDANCE, CALL_NOTE, CALL_SCRIPT, CALL_TITLE, RECOVERY_TEXT, RECOVERY_TITLE, STOP_LABELS,
-  STOP_RULE, budgetAnswer, cadenceView, fillPlanText, goalPhrase, isVendioraCampaignLead, stopReason, unfilled, type StepState, type StepView,
+  STOP_RULE, budgetAnswer, cadenceView, fillPlanText, followupSent, goalPhrase, isVendioraCampaignLead, stopReason, unfilled, type StepState,
+  type StepView,
 } from "@/lib/vendiora/contact-plan";
 
 const whenFmt = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
@@ -29,6 +30,8 @@ export function LeadContactPlanCard({ lead, events, nowMs, consultant }: { lead:
   const budget = budgetAnswer(lead);
   const fields = { name: lead.name, consultant, goal };
   const view = cadenceView(lead, events, nowMs);
+  // The automatic «+ 72 ore» promised not to write again: no recovery message after it, the lead is closed
+  const promisedLast = followupSent(events, "72h");
   const current = view.steps.find((s) => s.state === "in_ritardo") ?? view.steps.find((s) => s.state === "adesso");
   const status = stop ? "Tentativi fermi" : view.over ? "Sequenza conclusa" : current ? `Adesso: ${current.what}` : null;
 
@@ -80,7 +83,9 @@ export function LeadContactPlanCard({ lead, events, nowMs, consultant }: { lead:
               <p className="text-xs text-muted-foreground">{CADENCE_INTRO}</p>
               {view.over ? (
                 <p className="rounded-lg bg-muted/50 p-3 text-sm">
-                  Le 72 ore della sequenza sono passate ({whenFmt.format(view.overAt)}): per riprendere il contatto c&apos;è il messaggio di recupero qui sotto.
+                  {promisedLast
+                    ? "L'ultimo messaggio (+ 72 ore) è partito in automatico e promette di non scrivere più. Se non arriva risposta, chiudi il lead come «Non interessato» con motivo «Non è il momento»."
+                    : <>Le 72 ore della sequenza sono passate ({whenFmt.format(view.overAt)}): per riprendere il contatto c&apos;è il messaggio di recupero qui sotto.</>}
                 </p>
               ) : (
                 <ol className="space-y-1">
@@ -90,9 +95,11 @@ export function LeadContactPlanCard({ lead, events, nowMs, consultant }: { lead:
               <p className="text-xs text-muted-foreground">{STOP_RULE}</p>
             </Part>
 
-            <Part title={RECOVERY_TITLE} open={view.over}>
-              <TextToCopy text={fillPlanText(RECOVERY_TEXT, fields)} notes={recoveryNotes} />
-            </Part>
+            {!promisedLast && (
+              <Part title={RECOVERY_TITLE} open={view.over}>
+                <TextToCopy text={fillPlanText(RECOVERY_TEXT, fields)} notes={recoveryNotes} />
+              </Part>
+            )}
           </>
         )}
       </div>

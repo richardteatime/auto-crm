@@ -6,7 +6,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fillTemplate, AUTO_INFO, AUTO_KEYS, type AutoKey, type VendioraSettings } from "@/lib/vendiora/types";
+import { fillTemplate, isLeadFollowupKey, AUTO_INFO, AUTO_KEYS, type AutoKey, type VendioraSettings } from "@/lib/vendiora/types";
+import { BOOKING_URL, welcomeFirstName } from "@/lib/vendiora/contact-plan";
+import { templateGaps } from "@/lib/vendiora/followup-text";
 import { api, Field, Panel, inputCls, textareaCls } from "./ui";
 import { WaConnection } from "./WaConnection";
 import { PlaybookSettingsPanel } from "./PlaybookSettingsPanel";
@@ -31,7 +33,11 @@ export function VendioraSettingsPanel() {
     nome: "Marco", referente: bot.handoffName || "il nostro team", prenota: bot.coachingBookingUrl || bot.calendlyUrl || "[link prenotazione]",
     pacchetto: "Store Pro", prezzo: "1.797 €", link: "https://…/offerta/…", scadenza: "18 novembre 2026", contratto: "VO-2026-001",
     call: "Call di avvio", data: "giovedì 19 novembre", ora: "15:00", store: "https://negozio-marco.it",
+    consulente: welcomeFirstName(bot.handoffName) || "Leonardo", obiettivo: "avviare il tuo primo eCommerce",
   };
+  // the lead follow-ups link to the call's booking page, not to an offer
+  const sampleFor = (k: AutoKey) => (isLeadFollowupKey(k) ? { ...sample, link: BOOKING_URL } : sample);
+  const sinceFmt = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 
   async function save() {
     setBusy(true);
@@ -119,10 +125,13 @@ export function VendioraSettingsPanel() {
                 {AUTO_INFO[k].label}
               </label>
               <p className="mb-2 text-[12.5px] text-muted-foreground">{AUTO_INFO[k].when}. Segnaposto: <code className="text-[11.5px]">{AUTO_INFO[k].vars}</code></p>
+              {isLeadFollowupKey(k) && (
+                <FollowupState enabled={au[k].enabled} since={au[k].since ? sinceFmt.format(new Date(au[k].since!)) : null} gaps={templateGaps(au[k].text)} />
+              )}
               <textarea className={textareaCls} rows={5} value={au[k].text} onChange={(e) => setAuto(k, { text: e.target.value })} />
               <details className="mt-2 text-[12.5px]">
                 <summary className="cursor-pointer text-muted-foreground">Anteprima</summary>
-                <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-emerald-500/10 p-2.5">{fillTemplate(au[k].text, sample)}</p>
+                <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-emerald-500/10 p-2.5">{fillTemplate(au[k].text, sampleFor(k))}</p>
               </details>
             </div>
           ))}
@@ -149,6 +158,22 @@ export function VendioraSettingsPanel() {
         </div>
       </Panel>
       <div className="flex justify-end"><Button onClick={save} disabled={busy}>{busy ? "Salvo…" : "Salva modifiche"}</Button></div>
+    </div>
+  );
+}
+
+/** Lead follow-ups: from when they count, and what still blocks them (the same check the sender makes) */
+function FollowupState({ enabled, since, gaps }: { enabled: boolean; since: string | null; gaps: string[] }) {
+  return (
+    <div className="mb-2 space-y-1 text-[12.5px]">
+      {gaps.length > 0 && (
+        <p className="text-amber-700 dark:text-amber-300">Non parte finché nel testo restano da completare: {gaps.join(", ")}.</p>
+      )}
+      {enabled && (
+        <p className="text-muted-foreground">
+          {since ? `Acceso dal ${since}: scrive solo ai lead arrivati da allora.` : "Si accende al salvataggio: scriverà solo ai lead che arrivano da quel momento."}
+        </p>
+      )}
     </div>
   );
 }

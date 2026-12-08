@@ -2,7 +2,7 @@ import { isBlockedUser, roleFromLabels } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { requireVendiora } from "@/lib/auth";
 import { getSettings, saveSettings } from "@/lib/vendiora/db";
-import { mergeSettings, DEFAULT_SETTINGS, AUTO_KEYS, TASK_ROLES, type PlaybookSettings } from "@/lib/vendiora/types";
+import { mergeSettings, DEFAULT_SETTINGS, AUTO_KEYS, TASK_ROLES, followupSince, isLeadFollowupKey, type PlaybookSettings } from "@/lib/vendiora/types";
 import { PB_BY_ID } from "@/lib/vendiora/playbook-messages";
 import { users } from "@/lib/appwrite";
 import { Query } from "@/lib/query17";
@@ -82,7 +82,13 @@ export async function PUT(request: NextRequest) {
     automations: { ...cur.automations, ...((body.automations as object) ?? {}) },
     playbook: body.playbook && typeof body.playbook === "object" ? cleanPlaybook(cur.playbook, body.playbook as Record<string, unknown>) : cur.playbook,
   });
-  for (const k of AUTO_KEYS) next.automations[k] = { enabled: next.automations[k].enabled === true, text: String(next.automations[k].text ?? "").slice(0, 1500) };
+  const nowIso = new Date().toISOString();
+  for (const k of AUTO_KEYS) {
+    const enabled = next.automations[k].enabled === true;
+    const text = String(next.automations[k].text ?? "").slice(0, 1500);
+    // lead follow-ups: «since» comes from the saved settings, never from the body (see followupSince)
+    next.automations[k] = isLeadFollowupKey(k) ? { enabled, text, since: followupSince(cur.automations[k], enabled, nowIso) } : { enabled, text };
+  }
   next.automations.offerValidDays = Math.min(90, Math.max(1, Math.round(Number(next.automations.offerValidDays) || 7)));
   next.bot.questions = (Array.isArray(next.bot.questions) ? next.bot.questions : [])
     .map((q) => String(q).trim()).filter(Boolean).slice(0, 10);

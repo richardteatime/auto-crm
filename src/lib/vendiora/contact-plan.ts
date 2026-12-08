@@ -15,6 +15,14 @@ export const BOOKING_URL = `https://cal.com/${CALL_EVENT.user}/${CALL_EVENT.slug
 export const WELCOME_EVENT_PREFIX = "WhatsApp: benvenuto";
 /** Same text as WA_OPTOUT_EVENT_PREFIX in wa-guard.ts: the lead wrote STOP */
 export const OPTOUT_EVENT_PREFIX = "WhatsApp: STOP";
+/** Every lead event written by the automatic follow-ups (followups.ts) starts with this text */
+export const FOLLOWUP_EVENT_PREFIX = "WhatsApp: follow-up";
+/** «WhatsApp: follow-up +48 ore»: the start of every note about that step; any of them means "already tried" */
+export const followupNote = (step: "48h" | "72h") => `${FOLLOWUP_EVENT_PREFIX} +${step === "48h" ? 48 : 72} ore`;
+/** The automatic message of that step left (not only claimed or failed) */
+export function followupSent(events: readonly Pick<LeadEvent, "note">[], step: "48h" | "72h"): boolean {
+  return events.some((e) => (e.note || "").startsWith(`${followupNote(step)} inviato`));
+}
 /** Note of the bot's first message (bot.ts), the automatic WhatsApp before the welcome existed */
 const BOT_FIRST_NOTE = "WhatsApp: il bot ha mandato il primo messaggio";
 /** actorName of the sales calls Fathom records (engine.ts) */
@@ -165,7 +173,12 @@ export function isPlanWelcomeNote(note: string | null | undefined): boolean {
 }
 
 export type StopReason = "prenotazione" | "rifiuto" | "stop";
-const BOOKED_OR_LATER: readonly LeadStatus[] = ["appuntamento", "proposta", "vinto"];
+export const BOOKED_OR_LATER: readonly LeadStatus[] = ["appuntamento", "proposta", "vinto"];
+
+/** Booked at some point, even if the card went back (a no-show returns to «Da richiamare»): the stop rule still holds */
+export function wasBooked(events: readonly Pick<LeadEvent, "outcome" | "toStatus">[]): boolean {
+  return events.some((e) => BOOKED_OR_LATER.includes(e.toStatus as LeadStatus) || e.outcome === "appuntamento" || e.outcome === "proposta");
+}
 export const STOP_LABELS: Record<StopReason, string> = {
   prenotazione: "Consulenza prenotata o già svolta: i tentativi si fermano.",
   rifiuto: "Lead chiuso come perso: i tentativi si fermano.",
@@ -213,6 +226,10 @@ export function cadenceView(lead: Pick<Lead, "createdAt">, events: readonly Ev[]
     } else if (s.key === "24h" && calls.length >= 2) {
       state = "fatto";
       detail = `${calls.length} chiamate registrate.`;
+    } else if (s.key === "48h" || s.key === "72h") {
+      const notes = events.map((e) => e.note || "").filter((n) => n.startsWith(followupNote(s.key as "48h" | "72h")));
+      if (followupSent(events, s.key)) { state = "fatto"; detail = "Partito in automatico su WhatsApp."; }
+      else if (notes.length) detail = "Il messaggio automatico non risulta partito: il motivo è nelle note della scheda.";
     }
     return { ...s, dueAt, state, detail };
   });

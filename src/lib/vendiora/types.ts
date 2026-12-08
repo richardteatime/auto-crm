@@ -367,11 +367,26 @@ export interface CompanySettings {
   court: string;
 }
 
-// Automatic WhatsApp messages (offer + after-sale journey)
-export const AUTO_KEYS = ["offer", "offerFollowup", "welcome", "callReminder", "storeLive", "coachingEnd"] as const;
+// Automatic WhatsApp messages (offer + after-sale journey, and the two lead follow-ups of the partner's plan)
+export const AUTO_KEYS = ["offer", "offerFollowup", "welcome", "callReminder", "storeLive", "coachingEnd", "leadCaseStudy", "leadLastMessage"] as const;
 export type AutoKey = (typeof AUTO_KEYS)[number];
-export interface AutoMessage { enabled: boolean; text: string }
+/** since: lead follow-ups only, when they were switched on (they write only to leads that arrived after it) */
+export interface AutoMessage { enabled: boolean; text: string; since?: string | null }
 export type AutomationSettings = Record<AutoKey, AutoMessage> & { offerValidDays: number };
+
+/** «+ 48 ore» caso studio and «+ 72 ore» ultimo messaggio (followups.ts): off until someone switches them on */
+export const LEAD_FOLLOWUP_KEYS = ["leadCaseStudy", "leadLastMessage"] as const;
+export type LeadFollowupKey = (typeof LEAD_FOLLOWUP_KEYS)[number];
+export const isLeadFollowupKey = (k: string): k is LeadFollowupKey => (LEAD_FOLLOWUP_KEYS as readonly string[]).includes(k);
+
+/**
+ * When a lead follow-up counts from: set when it is switched on, kept while it stays on (text edits included), cleared
+ * when it is switched off. Always from the saved settings, never from what the browser sends.
+ */
+export function followupSince(prev: Pick<AutoMessage, "enabled" | "since"> | undefined, enabled: boolean, nowIso: string): string | null {
+  if (!enabled) return null;
+  return prev?.enabled && prev.since ? prev.since : nowIso;
+}
 
 export const AUTO_INFO: Record<AutoKey, { label: string; when: string; vars: string }> = {
   offer: { label: "Invio dell'offerta", when: "Quando premi «Invia offerta» dalla scheda del lead", vars: "{nome} {pacchetto} {prezzo} {link} {scadenza}" },
@@ -380,6 +395,16 @@ export const AUTO_INFO: Record<AutoKey, { label: string; when: string; vars: str
   callReminder: { label: "Promemoria call", when: "Il giorno prima di ogni call prenotata (fino a 24 ore prima)", vars: "{nome} {call} {data} {ora}" },
   storeLive: { label: "Store online", when: "Quando segni «Store online»", vars: "{nome} {store} {prenota}" },
   coachingEnd: { label: "Fine affiancamento", when: "Il giorno in cui finiscono i giorni di affiancamento del pacchetto", vars: "{nome} {referente}" },
+  leadCaseStudy: {
+    label: "Lead · + 48 ore, caso studio",
+    when: "2 giorni dopo l'arrivo di un lead della campagna che ha avuto il benvenuto, solo se non ha risposto, non ha prenotato, non ha scritto STOP e non c'è una chiamata con risposta. Vale per i lead arrivati dopo l'accensione. Non parte finché nel testo restano parentesi quadre da completare con un caso vero",
+    vars: "{nome} {consulente} {link}",
+  },
+  leadLastMessage: {
+    label: "Lead · + 72 ore, ultimo messaggio",
+    when: "3 giorni dopo l'arrivo, alle stesse condizioni del caso studio. Promette di non scrivere più: dopo, la scheda dice di chiudere il lead",
+    vars: "{nome} {consulente} {obiettivo} {link}",
+  },
 };
 
 export const DEFAULT_AUTOMATIONS: AutomationSettings = {
@@ -407,6 +432,29 @@ export const DEFAULT_AUTOMATIONS: AutomationSettings = {
   coachingEnd: {
     enabled: true,
     text: "Ciao {nome}, oggi si chiude il tuo periodo di affiancamento con VendiOra. Grazie per la fiducia! Se vuoi continuare a crescere insieme, {referente} ti spiega come.",
+  },
+  // The partner's texts (7/12, testi-follow-up-48-72-ore.md) word for word; only the placeholders changed. Off by default:
+  // the case study needs a real case in place of the brackets, the last message needs the partner's ok
+  leadCaseStudy: {
+    enabled: false,
+    since: null,
+    text: [
+      "Ciao {nome}, sono {consulente} di VendiOra. Ti scrivo per raccontarti in breve un caso simile al tuo.",
+      "Quando ha iniziato con noi, [Cliente] aveva [punto di partenza]. Il suo store è andato online [X] giorni dopo la call di avvio e in [periodo] ha [risultato vero].",
+      "Le sue parole: «[frase vera del cliente]»",
+      "Vuoi capire se un percorso così può funzionare anche per te? Facciamo una chiamata gratuita di 30 minuti: ti è più comodo in pausa pranzo o verso sera?",
+      "Se preferisci, scegli tu giorno e ora qui: {link}",
+    ].join("\n\n"),
+  },
+  leadLastMessage: {
+    enabled: false,
+    since: null,
+    text: [
+      "Ciao {nome}, sono {consulente} di VendiOra. Ti scrivo un'ultima volta e poi non ti disturbo più.",
+      "Vuoi ancora {obiettivo}? Basta un sì o un no.",
+      "Se è sì, ti propongo due orari per la chiamata gratuita, oppure scegli tu qui: {link}",
+      "Se è no, o se adesso non è il momento, nessun problema: chiudo qui la tua candidatura. Se in futuro cambi idea, ci trovi su ecomvendiora.it.",
+    ].join("\n\n"),
   },
 };
 
