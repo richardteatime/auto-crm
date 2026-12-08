@@ -10,7 +10,7 @@ import { users } from "@/lib/appwrite";
 import { addLeadEvent, findLeadsByPhone, listLeadEvents } from "@/lib/db/leads";
 import { addMessage, getSettings } from "@/lib/vendiora/db";
 import { isWaUnsent, waConfigured, waSend, waSendDocument } from "@/lib/vendiora/wa";
-import { CALL_EVENT, OPTOUT_EVENT_PREFIX, WELCOME_EVENT_PREFIX, isVendioraCampaignLead, welcomeFirstName } from "@/lib/vendiora/contact-plan";
+import { BOOKING_URL, CALL_EVENT, OPTOUT_EVENT_PREFIX, WELCOME_EVENT_PREFIX, isVendioraCampaignLead, welcomeFirstName } from "@/lib/vendiora/contact-plan";
 import type { Lead } from "@/lib/leads/types";
 
 // Defined in contact-plan.ts (browser-safe: the lead page uses them too), re-exported so callers keep importing them from here
@@ -142,7 +142,13 @@ async function assignedConsultant(lead: Pick<Lead, "assignedTo">): Promise<strin
 
 // ---------------------------------------------------------------------------------------------- messages
 
-/** The plan's message, word for word. Without a consultant or free times it keeps the same shape (p. 3 for the times) */
+/** Last lines of the welcome: the booking link, in the words of the messages written from the phone after it («Ti lascio il link…») */
+export const WELCOME_LINK_LINE = `In alternativa ti lascio il link per prenotare in autonomia:\n${BOOKING_URL}`;
+
+/**
+ * The plan's message, word for word, then the booking link the partner asked for (7/12: «metti il link calendly»).
+ * Without a consultant or free times it keeps the same shape (p. 3 for the times)
+ */
 export function welcomeText(p: { name?: string | null; consultant?: string | null; times?: string | null }): string {
   const nome = welcomeFirstName(p.name);
   const chi = welcomeFirstName(p.consultant);
@@ -150,6 +156,7 @@ export function welcomeText(p: { name?: string | null; consultant?: string | nul
     `Ciao${nome ? ` ${nome}` : ""}! ${chi ? `Sono ${chi} del team VendiOra.` : "Ti scrivo dal team VendiOra."}`,
     "Ho ricevuto la tua candidatura per il progetto eCommerce. Vorrei approfondire un paio di aspetti per capire se possiamo aiutarti concretamente a partire.",
     `Possiamo sentirci per una breve chiamata conoscitiva gratuita? Ti è più comodo ${p.times || "in pausa pranzo o verso sera"}?`,
+    WELCOME_LINK_LINE,
   ].join("\n\n");
 }
 

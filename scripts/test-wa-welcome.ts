@@ -21,6 +21,8 @@ const rome = (date: string, hm: string) => new Date(`${date}T${hm}:00.000+01:00`
 const phrase = (starts: string[], now: Date) => { const two = pickSlots(starts, now); return two.length ? slotPhrase(two, now) : null; };
 
 const BODY = "Ho ricevuto la tua candidatura per il progetto eCommerce. Vorrei approfondire un paio di aspetti per capire se possiamo aiutarti concretamente a partire.";
+/** Scritto per esteso (non importato): se cambia il link nel codice, questa prova se ne accorge */
+const LINK = "In alternativa ti lascio il link per prenotare in autonomia:\nhttps://cal.com/vendiora-call/call";
 
 function fake(o: Partial<WelcomeDeps> = {}, events: Record<string, string[]> = {}) {
   const notes: string[] = [];
@@ -83,17 +85,22 @@ async function main() {
   });
 
   // ------------------------------------------------------------------ testo
-  await ok("testo identico al piano del socio", () => {
+  await ok("testo identico al piano del socio, poi il link per prenotare (chiesto da Leo il 7/12)", () => {
     assert.equal(
       welcomeText({ name: "mario rossi", consultant: "leonardo", times: "oggi alle 12:30 oppure alle 18:00" }),
-      `Ciao Mario! Sono Leonardo del team VendiOra.\n\n${BODY}\n\nPossiamo sentirci per una breve chiamata conoscitiva gratuita? Ti è più comodo oggi alle 12:30 oppure alle 18:00?`,
+      `Ciao Mario! Sono Leonardo del team VendiOra.\n\n${BODY}\n\nPossiamo sentirci per una breve chiamata conoscitiva gratuita? Ti è più comodo oggi alle 12:30 oppure alle 18:00?\n\n${LINK}`,
     );
   });
-  await ok("senza nome, consulente e orari: stessa forma, «pausa pranzo o verso sera» (p. 3 del piano)", () => {
+  await ok("senza nome, consulente e orari: stessa forma, «pausa pranzo o verso sera» (p. 3 del piano), link compreso", () => {
     assert.equal(
       welcomeText({ name: "mario@example.com", consultant: "", times: null }),
-      `Ciao! Ti scrivo dal team VendiOra.\n\n${BODY}\n\nPossiamo sentirci per una breve chiamata conoscitiva gratuita? Ti è più comodo in pausa pranzo o verso sera?`,
+      `Ciao! Ti scrivo dal team VendiOra.\n\n${BODY}\n\nPossiamo sentirci per una breve chiamata conoscitiva gratuita? Ti è più comodo in pausa pranzo o verso sera?\n\n${LINK}`,
     );
+  });
+  await ok("il link è quello mandato a mano dal telefono, intero e su una riga sua", () => {
+    const t = welcomeText({ name: "mario rossi", consultant: "leonardo", times: null });
+    assert.ok(t.endsWith("\nhttps://cal.com/vendiora-call/call"));
+    assert.equal(t.split("https://cal.com/vendiora-call/call").length, 2);
   });
 
   // ------------------------------------------------------------------ primo messaggio
@@ -109,13 +116,13 @@ async function main() {
   await ok("Cal.com non risponde: parte lo stesso, chiede pausa pranzo o sera, la nota lo dice", async () => {
     const f = fake({ freeSlots: async () => { throw new Error("The operation was aborted due to timeout"); } });
     assert.deepEqual(await sendWelcomeKit(lead, f.deps), { sent: true });
-    assert.ok(f.texts[0].endsWith("Ti è più comodo in pausa pranzo o verso sera?"));
+    assert.ok(f.texts[0].endsWith(`Ti è più comodo in pausa pranzo o verso sera?\n\n${LINK}`));
     assert.match(f.notes[0], /^WhatsApp: benvenuto inviato senza orari \(Cal\.com non ha risposto: The operation was aborted due to timeout\)/);
   });
   await ok("Cal.com senza due orari liberi: stessa cosa", async () => {
     const f = fake({ freeSlots: async () => day("2026-12-07", ["18:00"]) });
     assert.deepEqual(await sendWelcomeKit(lead, f.deps), { sent: true });
-    assert.ok(f.texts[0].endsWith("Ti è più comodo in pausa pranzo o verso sera?"));
+    assert.ok(f.texts[0].endsWith(`Ti è più comodo in pausa pranzo o verso sera?\n\n${LINK}`));
     assert.match(f.notes[0], /senza orari \(su Cal\.com non ci sono due orari liberi/);
   });
   await ok("nome del consulente non trovato: «Ti scrivo dal team VendiOra»", async () => {
