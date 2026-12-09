@@ -1,4 +1,4 @@
-// Prove dei follow-up automatici del piano del socio (+ 48 ore caso studio, + 72 ore ultimo messaggio), con servizi finti:
+// Prove dei follow-up automatici del piano del socio (+ 48 ore invito alla call, + 72 ore ultimo messaggio), con servizi finti:
 // nessun messaggio vero, nessun database. Spenti di default, regola di arresto, una sola volta, mai con parentesi.
 //   node_modules/.bin/tsx scripts/test-wa-follow-up.ts        (provarlo anche con TZ=UTC e TZ=America/New_York)
 import assert from "node:assert/strict";
@@ -20,18 +20,12 @@ const SINCE = iso(T0 - H);
 /** Scritto per esteso (non importato): se cambia il link nel codice, questa prova se ne accorge */
 const LINK = "https://cal.com/vendiora-call/call";
 
-/** Il testo del caso studio con un caso (di prova) al posto delle parentesi */
-const CASE = DEFAULT_AUTOMATIONS.leadCaseStudy.text
-  .replace("[Cliente]", "Giulia")
-  .replace("[punto di partenza]", "un'idea di prodotto e nessuno store")
-  .replace("[X]", "7")
-  .replace("[periodo]", "due mesi")
-  .replace("[risultato vero]", "fatto le prime 40 vendite")
-  .replace("[frase vera del cliente]", "Non pensavo di farcela così presto");
+/** Un testo con parentesi ancora da completare a mano (come il caso studio di prima): non deve partire */
+const BRACKETS = "Ciao {nome}, quando ha iniziato con noi [Cliente] aveva [punto di partenza]. Scegli tu qui: {link}";
 
 type Cfg = Record<LeadFollowupKey, AutoMessage>;
 const cfg = (o: Partial<Record<LeadFollowupKey, Partial<AutoMessage>>> = {}): Cfg => ({
-  leadCaseStudy: { enabled: true, since: SINCE, text: CASE, ...o.leadCaseStudy },
+  leadCaseStudy: { enabled: true, since: SINCE, text: DEFAULT_AUTOMATIONS.leadCaseStudy.text, ...o.leadCaseStudy },
   leadLastMessage: { enabled: true, since: SINCE, text: DEFAULT_AUTOMATIONS.leadLastMessage.text, ...o.leadLastMessage },
 });
 
@@ -93,12 +87,12 @@ async function main() {
     assert.equal(w.sent.length + w.notes.length, 0);
   });
 
-  await ok("il caso studio del piano ha le parentesi: non parte finché non c'è un caso vero", async () => {
-    assert.deepEqual(templateGaps(DEFAULT_AUTOMATIONS.leadCaseStudy.text), ["[Cliente]", "[punto di partenza]", "[X]", "[periodo]", "[risultato vero]", "[frase vera del cliente]"]);
-    assert.deepEqual(templateGaps(CASE), []);
+  await ok("testi base senza parentesi; un testo con parentesi da completare non parte", async () => {
+    assert.deepEqual(templateGaps(DEFAULT_AUTOMATIONS.leadCaseStudy.text), []);
     assert.deepEqual(templateGaps(DEFAULT_AUTOMATIONS.leadLastMessage.text), []);
+    assert.deepEqual(templateGaps(BRACKETS), ["[Cliente]", "[punto di partenza]"]);
     assert.deepEqual(templateGaps("Ciao {nome}, ecco {pacchetto}"), ["{pacchetto}"]);
-    const w = world({ settings: cfg({ leadCaseStudy: { text: DEFAULT_AUTOMATIONS.leadCaseStudy.text }, leadLastMessage: { enabled: false, since: null } }) });
+    const w = world({ settings: cfg({ leadCaseStudy: { text: BRACKETS }, leadLastMessage: { enabled: false, since: null } }) });
     assert.deepEqual(await w.at(48), { sent: 0, tried: 0, reason: "testo da completare" });
     assert.equal(w.sent.length + w.notes.length, 0);
   });
@@ -109,18 +103,22 @@ async function main() {
     assert.equal(w.sent.length, 0);
   });
 
-  await ok("testo: nome, consulente, obiettivo e link; senza nome «Ciao, sono…»", () => {
+  await ok("testo: nome, obiettivo e link; senza nome «Ciao,»; il consulente solo se il testo lo usa", () => {
     const a = followupText(DEFAULT_AUTOMATIONS.leadLastMessage.text, { name: "mario rossi", consultant: "leonardo", goal: "avviare il tuo primo eCommerce", link: LINK });
     assert.deepEqual(a.gaps, []);
-    assert.ok(a.text.startsWith("Ciao Mario, sono Leonardo di VendiOra. Ti scrivo un'ultima volta e poi non ti disturbo più."));
+    assert.ok(a.text.startsWith("Ciao Mario, sono un consulente di VendiOra."));
     assert.ok(a.text.includes("Vuoi ancora avviare il tuo primo eCommerce? Basta un sì o un no."));
-    assert.ok(a.text.includes(`oppure scegli tu qui: ${LINK}`));
-    const b = followupText(CASE, { name: "prova@esempio.it", consultant: "leonardo", goal: "", link: LINK });
-    assert.ok(b.text.startsWith("Ciao, sono Leonardo di VendiOra."));
+    assert.ok(a.text.includes(`ti propongo una call con Leonardo, scegli tu qui: ${LINK}`));
+    // il + 48 non chiede né obiettivo né consulente: parte anche senza
+    const b = followupText(DEFAULT_AUTOMATIONS.leadCaseStudy.text, { name: "prova@esempio.it", consultant: "", goal: "", link: LINK });
+    assert.ok(b.text.startsWith("Ciao, ti riscrivo da VendiOra."));
     assert.deepEqual(b.gaps, []);
     assert.deepEqual(followupText(DEFAULT_AUTOMATIONS.leadLastMessage.text, { name: "Mario", consultant: "", goal: "", link: LINK }).gaps, [
-      "il nome del consulente", "l'obiettivo nelle risposte del modulo",
+      "l'obiettivo nelle risposte del modulo",
     ]);
+    const withName = "Ciao {nome}, sono {consulente} di VendiOra.";
+    assert.equal(followupText(withName, { name: "Mario", consultant: "leonardo", goal: "", link: LINK }).text, "Ciao Mario, sono Leonardo di VendiOra.");
+    assert.deepEqual(followupText(withName, { name: "Mario", consultant: "", goal: "", link: LINK }).gaps, ["il nome del consulente"]);
   });
 
   await ok("+ 72 con le risposte vere del modulo (obiettivo): la domanda si legge bene", () => {
@@ -153,11 +151,11 @@ async function main() {
     assert.deepEqual(await w.at(48), { sent: 1, tried: 1 });
     assert.equal(w.sent.length, 1);
     assert.equal(w.sent[0].phone, "+390000000001");
-    assert.ok(w.sent[0].text.startsWith("Ciao Mario, sono Leonardo di VendiOra. Ti scrivo per raccontarti in breve un caso simile al tuo."));
-    assert.ok(w.sent[0].text.endsWith(`Se preferisci, scegli tu giorno e ora qui: ${LINK}`));
+    assert.ok(w.sent[0].text.startsWith("Ciao Mario, ti riscrivo da VendiOra."));
+    assert.ok(w.sent[0].text.endsWith(`Prenota qui sotto il giorno e l'ora che preferisci 👇\n${LINK}`));
     assert.deepEqual(w.notes.map((x) => x.note), [
-      `${followupNote("48h")} in invio (caso studio)`,
-      `${followupNote("48h")} inviato (caso studio): partito in automatico su WhatsApp`,
+      `${followupNote("48h")} in invio (invito alla call)`,
+      `${followupNote("48h")} inviato (invito alla call): partito in automatico su WhatsApp`,
     ]);
     assert.equal(w.saved.length, 1);
     assert.deepEqual(await w.at(48.05), { sent: 0, tried: 0 });
@@ -191,7 +189,7 @@ async function main() {
   });
 
   await ok("+ 72 ore almeno 12 ore dopo il + 48", async () => {
-    const w = world({ events: { L1: [WELCOME, ev(`${followupNote("48h")} inviato (caso studio): partito in automatico su WhatsApp`, T0 + 66 * H)] } });
+    const w = world({ events: { L1: [WELCOME, ev(`${followupNote("48h")} inviato (invito alla call): partito in automatico su WhatsApp`, T0 + 66 * H)] } });
     assert.equal((await w.at(72)).sent, 0);
     assert.equal((await w.at(77.9)).sent, 0);
     assert.equal((await w.at(78)).sent, 1);
@@ -230,9 +228,10 @@ async function main() {
     });
   }
 
-  await ok("già partito da un'altra scheda dello stesso numero: lo stesso messaggio non parte due volte", async () => {
+  await ok("già partito da un'altra scheda dello stesso numero (anche con l'etichetta di prima): non parte due volte", async () => {
     const w = world({
       others: [card({ id: "L3" })],
+      // nota con l'etichetta di prima («caso studio»): conta lo stesso, si guarda solo l'inizio della nota
       events: { L1: [WELCOME], L3: [ev(`${followupNote("48h")} inviato (caso studio): partito in automatico su WhatsApp`, T0 + 48.5 * H)] },
     });
     assert.equal((await w.at(50)).sent, 0);
@@ -299,7 +298,7 @@ async function main() {
 
   // ------------------------------------------------------------------ scheda del lead
   await ok("scheda: il + 48 partito in automatico risulta fatto", () => {
-    const events = [WELCOME, ev(`${followupNote("48h")} inviato (caso studio): partito in automatico su WhatsApp`, T0 + 48 * H)];
+    const events = [WELCOME, ev(`${followupNote("48h")} inviato (invito alla call): partito in automatico su WhatsApp`, T0 + 48 * H)];
     const steps = cadenceView({ createdAt: iso(T0) }, events as never, T0 + 50 * H).steps;
     assert.equal(steps.find((s) => s.key === "48h")?.state, "fatto");
     assert.notEqual(steps.find((s) => s.key === "72h")?.state, "fatto");

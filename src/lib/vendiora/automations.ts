@@ -136,7 +136,7 @@ export async function sendClientAuto(key: "welcome" | "storeLive" | "coachingEnd
 const LABELS: Record<AutoKey, string> = {
   offer: "offerta", offerFollowup: "promemoria offerta", welcome: "messaggio di benvenuto", callReminder: "promemoria call",
   storeLive: "avviso store online", coachingEnd: "chiusura affiancamento",
-  leadCaseStudy: "caso studio (+ 48 ore)", leadLastMessage: "ultimo messaggio (+ 72 ore)",
+  leadCaseStudy: "invito alla call (+ 48 ore)", leadLastMessage: "ultimo messaggio (+ 72 ore)",
 };
 const labelOf = (k: AutoKey) => LABELS[k];
 

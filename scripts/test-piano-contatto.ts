@@ -70,13 +70,13 @@ async function main() {
       "form e con le regole del canale utilizzato.",
     ]));
   });
-  await ok("sequenza: i sei passi della p. 4 con i loro tempi", () => {
+  await ok("sequenza: i sei passi della p. 4 con i loro tempi (il + 48 come l'ha cambiato il socio l'8/12)", () => {
     assert.deepEqual(CADENCE.map((s) => `${s.when} / ${s.what}: ${s.text}`), [
       "Subito / WhatsApp automatico: Messaggio breve con due proposte di orario.",
       "Entro 5 min / Telefonata diretta: Contatto umano in fascia operativa per fissare la consulenza.",
       "+ 3 ore / WhatsApp personale: Se non raggiunto, messaggio basato su una risposta reale del form. Valutare se necessario dopo i tentativi precedenti.",
       "+ 24 ore / Secondo tentativo: Telefonata in una fascia diversa, se appropriato.",
-      "+ 48 ore / Caso studio: Inviare una testimonianza reale e pertinente, con invito alla call.",
+      "+ 48 ore / Invito alla call: Dire che tante persone, anche partendo da zero, sono riuscite a crearsi una seconda entrata con il metodo, e invitare alla call gratuita con il link.",
       "+ 72 ore / Ultimo messaggio: Chiedere se desidera ancora approfondire e chiudere il ciclo senza insistere.",
     ]);
     assert.deepEqual(CADENCE.map((s) => s.afterMs), [0, 5 * MIN, 3 * H, 24 * H, 48 * H, 72 * H]);

@@ -30,8 +30,8 @@ export function LeadContactPlanCard({ lead, events, nowMs, consultant }: { lead:
   const budget = budgetAnswer(lead);
   const fields = { name: lead.name, consultant, goal };
   const view = cadenceView(lead, events, nowMs);
-  // The automatic «+ 72 ore» promised not to write again: no recovery message after it, the lead is closed
-  const promisedLast = followupSent(events, "72h");
+  // The automatic «+ 72 ore» closes the cycle («chiudere il ciclo senza insistere»): no recovery message after it, the lead is closed
+  const lastSent = followupSent(events, "72h");
   const current = view.steps.find((s) => s.state === "in_ritardo") ?? view.steps.find((s) => s.state === "adesso");
   const status = stop ? "Tentativi fermi" : view.over ? "Sequenza conclusa" : current ? `Adesso: ${current.what}` : null;
 
@@ -83,8 +83,8 @@ export function LeadContactPlanCard({ lead, events, nowMs, consultant }: { lead:
               <p className="text-xs text-muted-foreground">{CADENCE_INTRO}</p>
               {view.over ? (
                 <p className="rounded-lg bg-muted/50 p-3 text-sm">
-                  {promisedLast
-                    ? "L'ultimo messaggio (+ 72 ore) è partito in automatico e promette di non scrivere più. Se non arriva risposta, chiudi il lead come «Non interessato» con motivo «Non è il momento»."
+                  {lastSent
+                    ? "L'ultimo messaggio (+ 72 ore) è partito in automatico e chiude il ciclo. Se non arriva risposta, chiudi il lead come «Non interessato» con motivo «Non è il momento»."
                     : <>Le 72 ore della sequenza sono passate ({whenFmt.format(view.overAt)}): per riprendere il contatto c&apos;è il messaggio di recupero qui sotto.</>}
                 </p>
               ) : (
@@ -95,7 +95,7 @@ export function LeadContactPlanCard({ lead, events, nowMs, consultant }: { lead:
               <p className="text-xs text-muted-foreground">{STOP_RULE}</p>
             </Part>
 
-            {!promisedLast && (
+            {!lastSent && (
               <Part title={RECOVERY_TITLE} open={view.over}>
                 <TextToCopy text={fillPlanText(RECOVERY_TEXT, fields)} notes={recoveryNotes} />
               </Part>

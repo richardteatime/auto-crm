@@ -59,7 +59,8 @@ export const CADENCE: readonly CadenceStep[] = [
   { key: "5min", afterMs: 5 * MIN, when: "Entro 5 min", what: "Telefonata diretta", text: "Contatto umano in fascia operativa per fissare la consulenza." },
   { key: "3h", afterMs: 3 * H, when: "+ 3 ore", what: "WhatsApp personale", text: "Se non raggiunto, messaggio basato su una risposta reale del form. Valutare se necessario dopo i tentativi precedenti." },
   { key: "24h", afterMs: 24 * H, when: "+ 24 ore", what: "Secondo tentativo", text: "Telefonata in una fascia diversa, se appropriato." },
-  { key: "48h", afterMs: 48 * H, when: "+ 48 ore", what: "Caso studio", text: "Inviare una testimonianza reale e pertinente, con invito alla call." },
+  // «+ 48 ore» as the partner changed it on 08/12, no case study (the PDF: «Caso studio: Inviare una testimonianza reale…»)
+  { key: "48h", afterMs: 48 * H, when: "+ 48 ore", what: "Invito alla call", text: "Dire che tante persone, anche partendo da zero, sono riuscite a crearsi una seconda entrata con il metodo, e invitare alla call gratuita con il link." },
   { key: "72h", afterMs: 72 * H, when: "+ 72 ore", what: "Ultimo messaggio", text: "Chiedere se desidera ancora approfondire e chiudere il ciclo senza insistere." },
 ];
 export const STOP_RULE =

@@ -1,10 +1,11 @@
-// VendiOra: the automatic WhatsApp follow-ups of the partner's plan («Piano conversione lead Meta», p. 4): «+ 48 ore» caso
-// studio and «+ 72 ore» ultimo messaggio, to campaign leads that got the plan's welcome and have not answered.
+// VendiOra: the automatic WhatsApp follow-ups of the partner's plan («Piano conversione lead Meta», p. 4): «+ 48 ore» invito
+// alla call (the plan's case study, made simpler by the partner on 08/12) and «+ 72 ore» ultimo messaggio, to campaign leads
+// that got the plan's welcome and have not answered.
 // - Off by default: one switch per message in Vendiora settings («Messaggi automatici»). Each one writes only to leads that
 //   arrived after it was switched on (`since`), so switching it on never sends a burst to older leads.
 // - The plan's stop rule: booked (now or before, also on another card of the same number, or a booked card with the same
 //   email or full name), closed as lost, STOP, a call with an answer or recorded by Fathom, any WhatsApp reply.
-// - Never with a bracket left: the case study waits until a real case is written in place of «[Cliente]» and the rest.
+// - Never with a bracket left: a text with «[…]» still to fill in by hand is not sent to anyone.
 // - At most once per number and step: a «in invio» note is written BEFORE the message leaves (no note, no message), and a
 //   step with any note is never tried again. A read that fails means "not now".
 // - Only from 8:30 to 21:00 (Rome), one per check (every 2 minutes), at least 12 hours apart for the same number.
@@ -30,7 +31,7 @@ export interface FollowupStep { key: LeadFollowupKey; plan: "48h" | "72h"; label
 
 /** Each step has one day to leave (the plan's spacing): after that it is skipped, never sent late */
 export const FOLLOWUP_STEPS: readonly FollowupStep[] = [
-  { key: "leadCaseStudy", plan: "48h", label: "caso studio", afterMs: 48 * H, untilMs: 72 * H },
+  { key: "leadCaseStudy", plan: "48h", label: "invito alla call", afterMs: 48 * H, untilMs: 72 * H },
   { key: "leadLastMessage", plan: "72h", label: "ultimo messaggio", afterMs: 72 * H, untilMs: 96 * H },
 ];
 /** Between two follow-ups to the same number (one held by the night can leave in the morning, the next one that evening) */
