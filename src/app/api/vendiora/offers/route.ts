@@ -5,6 +5,7 @@ import { changeStatus } from "@/lib/leads/service";
 import { createOffer, getPackage, getSettings, listOffers } from "@/lib/vendiora/db";
 import { offerText, offerUrl } from "@/lib/vendiora/automations";
 import { readBody, str, int, fail } from "@/lib/vendiora/http";
+import { offerValidUntil } from "@/lib/vendiora/offer-expiry";
 import { eur } from "@/lib/vendiora/types";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,11 @@ export async function GET(request: NextRequest) {
   if (auth.error) return auth.error;
   const leadId = request.nextUrl.searchParams.get("leadId") || undefined;
   const [offers, settings] = await Promise.all([listOffers({ leadId }), getSettings()]);
-  return NextResponse.json({ offers: offers.map((o) => ({ ...o, url: offerUrl(o), text: offerText(settings, o) })) });
+  // validDays: the standard duration, so the offer form can propose its expiry date
+  return NextResponse.json({ offers: offers.map((o) => ({ ...o, url: offerUrl(o), text: offerText(settings, o) })), validDays: settings.automations.offerValidDays });
 }
 
-/** New offer for a lead: package snapshot + price, valid N days. Sending is a separate step. */
+/** New offer for a lead: package snapshot + price, valid until the day chosen in the form (else N days). Sending is a separate step. */
 const OBJ = ["prezzo", "tempo", "socio", "fiducia"];
 function safeUrl(v: unknown): string | null {
   if (typeof v !== "string" || !v.trim()) return null;
@@ -36,7 +38,8 @@ export async function POST(request: NextRequest) {
   const price = b.price === undefined || b.price === null || b.price === "" ? pkg.price : int(b.price, 0, 1e9);
   if (price == null) return NextResponse.json({ error: "Il pacchetto non ha un prezzo: inseriscilo" }, { status: 400 });
   const settings = await getSettings();
-  const days = int(b.validDays, 1, 90) ?? settings.automations.offerValidDays;
+  const until = offerValidUntil(b.validUntil, int(b.validDays, 1, 90) ?? settings.automations.offerValidDays, Date.now());
+  if ("error" in until) return NextResponse.json({ error: until.error }, { status: 400 });
   try {
     const offer = await createOffer({
       leadId: lead.id,
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest) {
       price,
       vatRate: pkg.vatRate,
       message: str(b.message, 4000),
-      validUntil: new Date(Date.now() + days * 86_400_000).toISOString(),
+      validUntil: until.iso,
       packageCode: pkg.code ?? null,
       mode: b.mode === "proposta" ? "proposta" : "firma",
       paymentLink: safeUrl(b.paymentLink),

@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CLIENT_STATUS_CONFIG, OFFER_STATUS_CONFIG, OPEN_OFFER, eur, type VdClient, type VdOffer, type VdPackage } from "@/lib/vendiora/types";
 import type { Lead } from "@/lib/leads/types";
 import { cleanPhoneForWhatsApp } from "@/lib/constants";
+import { MAX_OFFER_DAYS, romeYmd } from "@/lib/vendiora/offer-expiry";
 import { api, Field, Pill, fmtDate, inputCls, textareaCls, parseEuro, euroInput } from "./ui";
 import { SellDialog } from "./SellDialog";
 import { JourneyTimeline } from "./JourneyTimeline";
@@ -23,10 +24,11 @@ export function LeadPackageCard({ lead }: { lead: Lead }) {
   const [offerOpen, setOfferOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [validDays, setValidDays] = useState<number | null>(null);
 
   const load = useCallback(() => {
     api<{ client: VdClient | null }>(`/api/vendiora/clients?leadId=${lead.id}`).then((r) => setClient(r.client)).catch(() => setClient(null));
-    api<{ offers: Offer[] }>(`/api/vendiora/offers?leadId=${lead.id}`).then((r) => setOffers(r.offers)).catch(() => setOffers([]));
+    api<{ offers: Offer[]; validDays?: number }>(`/api/vendiora/offers?leadId=${lead.id}`).then((r) => { setOffers(r.offers); setValidDays(r.validDays ?? null); }).catch(() => setOffers([]));
     setTick((t) => t + 1);
   }, [lead.id]);
   useEffect(load, [load]);
@@ -148,12 +150,12 @@ export function LeadPackageCard({ lead }: { lead: Lead }) {
         onOpenChange={(o) => { setSellOpen(o); if (!o) load(); }}
         prefill={{ leadId: lead.id, name: lead.name, email: lead.email, phone: lead.phone, offerId: current && current.status !== "rifiutata" ? current.id : undefined, packageId: current?.packageId, price: current?.price }}
       />
-      <OfferDialog open={offerOpen} onOpenChange={setOfferOpen} lead={lead} onCreated={(o) => { load(); setOfferOpen(false); send(o); }} />
+      <OfferDialog open={offerOpen} onOpenChange={setOfferOpen} lead={lead} validDays={validDays} onCreated={(o) => { load(); setOfferOpen(false); send(o); }} />
     </section>
   );
 }
 
-function OfferDialog({ open, onOpenChange, lead, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; lead: Lead; onCreated: (o: Offer) => void }) {
+function OfferDialog({ open, onOpenChange, lead, validDays, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; lead: Lead; validDays: number | null; onCreated: (o: Offer) => void }) {
   const [pkgs, setPkgs] = useState<VdPackage[] | null>(null);
   const [pkgId, setPkgId] = useState("");
   const [price, setPrice] = useState("");
@@ -161,23 +163,29 @@ function OfferDialog({ open, onOpenChange, lead, onCreated }: { open: boolean; o
   const [payLink, setPayLink] = useState("");
   const [rate, setRate] = useState(1);
   const [mode, setMode] = useState<"firma" | "proposta">("firma");
+  const [until, setUntil] = useState("");
+  const [range, setRange] = useState({ min: "", max: "" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     setMessage("");
+    // Proposed expiry = the standard duration from today; the picker goes from today to MAX_OFFER_DAYS ahead (Rome days)
+    const now = Date.now();
+    setUntil(validDays ? romeYmd(now + validDays * 86_400_000) : "");
+    setRange({ min: romeYmd(now), max: romeYmd(now + MAX_OFFER_DAYS * 86_400_000) });
     api<{ packages: VdPackage[] }>("/api/vendiora/packages").then((r) => {
       const act = r.packages.filter((p) => p.active);
       setPkgs(act);
       if (act[0]) { setPkgId(act[0].id); setPrice(euroInput(act[0].price)); }
     }).catch((e) => toast.error(e.message));
-  }, [open]);
+  }, [open, validDays]);
 
   async function create(sendNow: boolean) {
     const cents = parseEuro(price);
     if (cents == null) return toast.error("Inserisci il prezzo");
     setBusy(true);
     try {
-      const r = await api<{ offer: Offer }>("/api/vendiora/offers", { json: { leadId: lead.id, packageId: pkgId, price: cents, message, paymentLink: payLink, installments: rate, mode } });
+      const r = await api<{ offer: Offer }>("/api/vendiora/offers", { json: { leadId: lead.id, packageId: pkgId, price: cents, message, paymentLink: payLink, installments: rate, mode, validUntil: until || undefined } });
       toast.success(`Offerta ${r.offer.number} pronta`);
       if (sendNow) onCreated(r.offer); else onOpenChange(false);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -203,7 +211,12 @@ function OfferDialog({ open, onOpenChange, lead, onCreated }: { open: boolean; o
                 </label>
               ))}
             </div>
-            <Field label="Prezzo proposto (€, IVA esclusa)"><input className={inputCls} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Prezzo proposto (€, IVA esclusa)"><input className={inputCls} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+              <Field label="Valida fino al" hint={until ? "Fino a fine giornata, ora italiana" : "Vuota = durata standard"}>
+                <input type="date" className={inputCls} min={range.min} max={range.max} value={until} onChange={(e) => setUntil(e.target.value)} />
+              </Field>
+            </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
               <Field label="Link di pagamento" hint="Stripe, PayPal o bonifico: compare dopo la firma"><input className={inputCls} placeholder="https://…" value={payLink} onChange={(e) => setPayLink(e.target.value)} /></Field>
               <Field label="Rate"><select className={inputCls} value={rate} onChange={(e) => setRate(Number(e.target.value))}>{[1, 2, 3, 4, 6].map((n) => <option key={n} value={n}>{n === 1 ? "Unica" : `${n} rate`}</option>)}</select></Field>
