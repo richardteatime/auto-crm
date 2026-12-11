@@ -2,24 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Bot, Hand, Loader2, Play, Send } from "lucide-react";
+import { Bot, Hand, Loader2, PenLine, Play, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { BOT_STATE_LABELS, type Conversation, type WaMessage } from "@/lib/vendiora/types";
+import { BOT_STATE_LABELS, type Conversation, type HermesDraftView, type WaMessage } from "@/lib/vendiora/types";
 import { api, fmtDate } from "./ui";
 
-/** WhatsApp thread of one lead: history (bot, team, phone, lead), reply box, bot start/stop */
+/** WhatsApp thread of one lead: history (bot, team, phone, lead), Hermes' draft, reply box, bot start/stop */
 export function WaChat({ leadId, height = "h-[420px]" }: { leadId: string; height?: string }) {
   const [msgs, setMsgs] = useState<WaMessage[] | null>(null);
   const [conv, setConv] = useState<Conversation | null>(null);
+  const [draft, setDraft] = useState<HermesDraftView | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [botBusy, setBotBusy] = useState(false);
   const botLock = useRef(false);
   const box = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(() => api<{ messages: WaMessage[]; conversation: Conversation | null }>(`/api/vendiora/chat?leadId=${leadId}`)
-    .then((r) => { setMsgs(r.messages); setConv(r.conversation); })
+  const load = useCallback(() => api<{ messages: WaMessage[]; conversation: Conversation | null; draft?: HermesDraftView | null }>(`/api/vendiora/chat?leadId=${leadId}`)
+    .then((r) => { setMsgs(r.messages); setConv(r.conversation); setDraft(r.draft ?? null); })
     .catch(() => setMsgs((m) => m ?? [])), [leadId]);
   useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, [load]);
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [msgs?.length]);
@@ -68,6 +69,19 @@ export function WaChat({ leadId, height = "h-[420px]" }: { leadId: string; heigh
           <summary className="cursor-pointer font-semibold">Risposte alla qualifica ({conv.answers.length})</summary>
           <dl className="mt-2 space-y-2">{conv.answers.map((a, i) => <div key={i}><dt className="text-muted-foreground">{a.q}</dt><dd className="whitespace-pre-wrap font-medium">{a.a}</dd></div>)}</dl>
         </details>
+      )}
+      {draft && (
+        <div className="rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-[13px]">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
+              <PenLine className="size-3.5" />
+              {draft.kind === "bozza" ? "Bozza di Hermes: leggila prima di mandarla" : "Hermes lascia a te"}
+              <span className="font-normal">· {fmtDate(draft.at, true)}</span>
+            </span>
+            {draft.kind === "bozza" && <Button size="xs" variant="outline" onClick={() => setText(draft.text)}>Usa</Button>}
+          </div>
+          <p className="whitespace-pre-wrap break-words">{draft.text}</p>
+        </div>
       )}
       <form onSubmit={send} className="flex items-end gap-2">
         <textarea

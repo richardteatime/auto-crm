@@ -345,6 +345,19 @@ export async function listMessages(f: { leadId?: string; phoneE164?: string }): 
   return (await listAll(VD.messages, q, 1000)).map(toMessage);
 }
 
+/** The whole WhatsApp chat of a card, oldest first: its messages plus those of its number saved before the card was
+ *  known (the chat on the lead page and Hermes read the same thing) */
+export async function listLeadChat(lead: { id: string; phoneE164?: string | null }): Promise<WaMessage[]> {
+  const [byLead, byPhone] = await Promise.all([
+    listMessages({ leadId: lead.id }),
+    lead.phoneE164 ? listMessages({ phoneE164: lead.phoneE164 }) : Promise.resolve([] as WaMessage[]),
+  ]);
+  const seen = new Set<string>();
+  return [...byLead, ...byPhone]
+    .filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
 export async function latestMessages(max = 300): Promise<WaMessage[]> {
   const res = await databases.listDocuments(LEADS_DB_ID, VD.messages, [Query.orderDesc("at"), Query.limit(Math.min(max, 100))]);
   return (res.documents as Doc[]).map(toMessage);

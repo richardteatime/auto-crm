@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { getLead, leadInScope } from "@/lib/db/leads";
-import { listMessages, getConversationByLead } from "@/lib/vendiora/db";
+import { getConversationByLead, listLeadChat } from "@/lib/vendiora/db";
+import { freshDraft, openHermesDraft } from "@/lib/vendiora/hermes";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +12,11 @@ export async function GET(request: NextRequest) {
   const leadId = request.nextUrl.searchParams.get("leadId") || "";
   const lead = leadId ? await getLead(leadId) : null;
   if (!lead || !leadInScope(lead)) return NextResponse.json({ error: "Lead non trovato" }, { status: 404 });
-  const [byLead, byPhone, conversation] = await Promise.all([
-    listMessages({ leadId }),
-    lead.phoneE164 ? listMessages({ phoneE164: lead.phoneE164 }) : Promise.resolve([]),
+  const [messages, conversation, draft] = await Promise.all([
+    listLeadChat(lead),
     getConversationByLead(leadId),
+    // Hermes' open draft for this card, if any: the chat must load even when the tasks can't be read
+    openHermesDraft(leadId).catch(() => null),
   ]);
-  const seen = new Set<string>();
-  const messages = [...byLead, ...byPhone]
-    .filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
-    .sort((a, b) => a.at.localeCompare(b.at));
-  return NextResponse.json({ messages, conversation });
+  return NextResponse.json({ messages, conversation, draft: freshDraft(draft, messages) });
 }

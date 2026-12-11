@@ -2,8 +2,9 @@ import { isBlockedUser, roleFromLabels } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { requireVendiora } from "@/lib/auth";
 import { getSettings, saveSettings } from "@/lib/vendiora/db";
-import { mergeSettings, DEFAULT_SETTINGS, AUTO_KEYS, TASK_ROLES, followupSince, isLeadFollowupKey, type PlaybookSettings } from "@/lib/vendiora/types";
+import { mergeSettings, DEFAULT_SETTINGS, AUTO_KEYS, HERMES_GUIDE_MAX, TASK_ROLES, followupSince, isLeadFollowupKey, type PlaybookSettings } from "@/lib/vendiora/types";
 import { PB_BY_ID } from "@/lib/vendiora/playbook-messages";
+import { hermesConfigured } from "@/lib/vendiora/hermes";
 import { users } from "@/lib/appwrite";
 import { Query } from "@/lib/query17";
 import { readBody, fail } from "@/lib/vendiora/http";
@@ -16,6 +17,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     settings,
     defaults: DEFAULT_SETTINGS,
+    // only whether the server has Hermes' key, never the key
+    hermesKey: hermesConfigured(),
     // Vendiora is for the founders only: no salespeople, no blocked accounts (e.g. Matteo)
     team: list.users
       .filter((u) => !isBlockedUser(u.$id) && roleFromLabels((u as { labels?: string[] }).labels) === "admin")
@@ -27,6 +30,13 @@ function cleanPlaybook(cur: PlaybookSettings, b: Record<string, unknown>): Playb
   const out: PlaybookSettings = { ...cur };
   if ("enabled" in b) out.enabled = b.enabled === true;
   for (const k of ["brand", "commerciale", "fathomSecret"] as const) if (k in b) out[k] = String(b[k] ?? "").slice(0, 200);
+  if (b.hermes && typeof b.hermes === "object") {
+    const h = b.hermes as Record<string, unknown>;
+    out.hermes = {
+      enabled: "enabled" in h ? h.enabled === true : cur.hermes.enabled,
+      guide: typeof h.guide === "string" ? h.guide.slice(0, HERMES_GUIDE_MAX) : cur.hermes.guide,
+    };
+  }
   if (b.cal && typeof b.cal === "object") {
     const c = b.cal as Record<string, unknown>;
     out.cal = {

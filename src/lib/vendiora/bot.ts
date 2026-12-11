@@ -15,6 +15,7 @@ import { firstContactGate, firstContactTried, isOptedOut, markOptedOut, markWait
 import { HOLD, REPLY_GAP_MS, isOptOutText, opensReply } from "@/lib/vendiora/wa-rules";
 import { fillTemplate, type BotSettings, type Conversation, type WaMessage } from "@/lib/vendiora/types";
 import { vendioraAutomationsHere } from "@/lib/roles";
+import { closeHermesDrafts, logHermes, scheduleHermesDraft } from "@/lib/vendiora/hermes";
 
 const firstName =(name: string) => (name || "").trim().split(/\s+/)[0] || "";
 
@@ -82,6 +83,8 @@ async function startOnce(lead: Lead, opts: { force?: boolean }): Promise<{ start
   const first = bot.questions[0];
   const text = [render(bot.greeting, v), first].filter(Boolean).join("\n\n");
   const r = await sendAndLog(lead.phoneE164, text, lead.id, "bot");
+  // the bot takes this lead: a Hermes draft still open for it is done
+  void closeHermesDrafts(lead.id, null).catch(logHermes);
   await saveConversation({
     id: existing?.id,
     leadId: lead.id,
@@ -282,6 +285,8 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
   // Messages typed on the phone itself: keep them in the chat history and stop the bot
   if (m.fromMe) {
     const saved = await addMessage({ leadId, clientId: null, phoneE164: chatPhone, direction: "out", author: "telefono", text: m.text, waId: m.id, at });
+    // answered from the phone: Hermes' open drafts for this card are done (not awaited: 15 s for the gateway)
+    if (saved && leadId) void closeHermesDrafts(leadId, m.text).catch(logHermes);
     if (saved && conv && (conv.state === "attivo" || conv.state === "in_attesa")) {
       await saveConversation({ ...conv, state: "passato", handoffAt: conv.handoffAt ?? at });
     }
@@ -308,6 +313,8 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
     if (!leadId) return { handled: "unknown-number" };
     // alerts are never awaited here: the gateway gives this answer 15 s and the mail server can take longer
     void tellIfNewReply(leadId, saved).catch(logAlert);
+    // every message, not only those that alert: a second one five minutes later must get a fresh draft
+    scheduleHermesDraft(leadId);
     return { handled: "logged-no-bot" };
   }
   if (!conv.chatIds.includes(m.chatId)) conv.chatIds.push(m.chatId);
@@ -366,6 +373,7 @@ export async function handleInbound(m: InboundMessage): Promise<{ handled: strin
   // (measured between message times, so messages delivered late after a disconnection don't each alert).
   const last = conv.lastInboundAt ? Date.parse(conv.lastInboundAt) : 0;
   await saveConversation({ ...conv, lastInboundAt: at });
+  scheduleHermesDraft(lead.id); // every message (see above); Hermes checks STOP itself
   if (Date.parse(at) - last > REPLY_GAP_MS) void tellReply(bot, lead, conv, m.text).catch(logAlert);
   // a STOP sets that time too and must not swallow what the lead writes right after: the history tells
   else if (conv.state === "fermo") void tellIfNewReply(lead.id, saved).catch(logAlert);
@@ -377,6 +385,8 @@ export async function sendFromCrm(lead: Lead, text: string, actorName: string) {
   if (!lead.phoneE164) throw new Error("Il lead non ha un numero di telefono valido");
   if (await isOptedOut(lead.phoneE164)) throw new Error("Il lead ha scritto STOP: non si può scrivergli su WhatsApp");
   const r = await sendAndLog(lead.phoneE164, text, lead.id, actorName);
+  // not awaited: once a message has left, the chat hides the draft anyway (freshDraft)
+  void closeHermesDrafts(lead.id, text).catch(logHermes);
   const conv = await getConversationByLead(lead.id);
   const now = new Date().toISOString();
   await saveConversation({

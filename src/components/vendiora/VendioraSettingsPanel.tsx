@@ -12,14 +12,16 @@ import { templateGaps } from "@/lib/vendiora/followup-text";
 import { api, Field, Panel, inputCls, textareaCls } from "./ui";
 import { WaConnection } from "./WaConnection";
 import { PlaybookSettingsPanel } from "./PlaybookSettingsPanel";
+import { HermesSettingsPanel } from "./HermesSettingsPanel";
 
 export function VendioraSettingsPanel() {
   const [s, setS] = useState<VendioraSettings | null>(null);
   const [team, setTeam] = useState<Array<{ id: string; name: string }>>([]);
+  const [hermesKey, setHermesKey] = useState(true);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api<{ settings: VendioraSettings; team: Array<{ id: string; name: string }> }>("/api/vendiora/settings")
-      .then((r) => { setS(r.settings); setTeam(r.team); })
+    api<{ settings: VendioraSettings; team: Array<{ id: string; name: string }>; hermesKey?: boolean }>("/api/vendiora/settings")
+      .then((r) => { setS(r.settings); setTeam(r.team); setHermesKey(r.hermesKey !== false); })
       .catch((e) => toast.error(e.message));
   }, []);
 
@@ -114,6 +116,8 @@ export function VendioraSettingsPanel() {
           <p className="mt-2 text-[11.5px] text-muted-foreground">Tra un messaggio e l&apos;altro il bot aspetta la risposta del lead.</p>
         </Panel>
       </div>
+
+      <HermesSettingsPanel s={s} setS={setS} hasKey={hermesKey} />
 
       <Panel title="Messaggi automatici su WhatsApp">
         <p className="mb-4 text-[13px] text-muted-foreground">Partono dal numero WhatsApp collegato sopra, ognuno una sola volta per cliente. Se WhatsApp non è collegato o il cliente non ha il numero, non parte niente (lo vedi scritto nella scheda). Togli la spunta per spegnere un messaggio.</p>

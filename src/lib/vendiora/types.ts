@@ -492,6 +492,26 @@ export interface PlaybookSettings {
   fathomSecret: string;
   /** Cal.com (cloud or self-hosted): webhook secret + own host for self-hosted instances */
   cal: { secret: string; host: string };
+  /** Hermes: drafts of the replies to leads (see hermes.ts). Kept here because this column has room for the guide */
+  hermes: HermesSettings;
+}
+
+/** Hermes, step 1: when a lead replies on WhatsApp, Claude writes a draft that a person reads, edits and sends */
+export interface HermesSettings {
+  enabled: boolean;
+  /** What Hermes may say (offer, answers to frequent questions, what not to promise): written and fixed by the team */
+  guide: string;
+}
+export const HERMES_GUIDE_MAX = 20_000;
+
+/** The open Hermes draft of a lead, as the chat shows it: a reply to use, or why a person should answer */
+export interface HermesDraftView {
+  id: string;
+  /** The lead's message it answers */
+  messageId: string;
+  kind: "bozza" | "persona";
+  text: string;
+  at: string;
 }
 
 export const DEFAULT_PLAYBOOK: PlaybookSettings = {
@@ -508,6 +528,7 @@ export const DEFAULT_PLAYBOOK: PlaybookSettings = {
   messages: {},
   fathomSecret: "",
   cal: { secret: "", host: "" },
+  hermes: { enabled: false, guide: "" },
 };
 
 export interface VendioraSettings {
@@ -571,6 +592,10 @@ export function mergeSettings(raw: unknown): VendioraSettings {
     contract: { ...DEFAULT_PLAYBOOK.contract, ...(pb.contract ?? {}) },
     messages: pb.messages && typeof pb.messages === "object" ? pb.messages : {},
     cal: { ...DEFAULT_PLAYBOOK.cal, ...(pb.cal ?? {}) },
+    hermes: {
+      enabled: (pb.hermes as Partial<HermesSettings> | undefined)?.enabled === true,
+      guide: typeof (pb.hermes as Partial<HermesSettings> | undefined)?.guide === "string" ? (pb.hermes as HermesSettings).guide : "",
+    },
   };
   return {
     bot: { ...DEFAULT_SETTINGS.bot, ...(r.bot ?? {}) },
