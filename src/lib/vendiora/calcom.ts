@@ -4,6 +4,8 @@
 //    sales call sets the lead to "appuntamento" (M2 sequence). Someone booking without being in the
 //    CRM becomes a new lead (source Cal.com).
 //  • BOOKING_CANCELLED: call back to "da prenotare" (deadline reminders restart) + task to the team.
+//    Who cancelled comes from the payload's cancelledBy (calcom-who.ts): often missing, and then the
+//    team reads "non si sa da chi", never "the lead cancelled".
 //  • BOOKING_NO_SHOW_UPDATED / AFTER_GUESTS_CAL_VIDEO_NO_SHOW: no-show handled like the playbook says.
 // Matching: metadata[crm] from our personalised links → booking uid → attendee email.
 
@@ -14,6 +16,7 @@ import { APP_URL, sendPush } from "@/lib/leads/notify";
 import { getClient, getConversationByLead, getSettings, listCalls, listClients, patchClientOps, saveConversation, updateCall } from "@/lib/vendiora/db";
 import { salesNoShow, task, teamIds } from "@/lib/vendiora/engine";
 import { parseCalRef } from "@/lib/vendiora/cal-links";
+import { cancelHint, cancelWho } from "@/lib/vendiora/calcom-who";
 import type { TaskRole, VdCall, VdClient, VendioraSettings } from "@/lib/vendiora/types";
 import { playbookPackage } from "@/lib/vendiora/playbook";
 import { sendGuideAfterBooking } from "@/lib/vendiora/welcome";
@@ -34,6 +37,12 @@ export interface CalEvent {
   ref: ReturnType<typeof parseCalRef>;
   attendees: { name: string; email: string | null; phone: string | null; noShow: boolean }[];
   cancelReason: string | null;
+  /** Email of whoever cancelled, when Cal.com says it (lower case) */
+  cancelledBy: string | null;
+  /** Email of the Cal.com account that owns the booking (lower case) */
+  organizerEmail: string | null;
+  /** The organizer asked the attendee to pick another time */
+  requestReschedule: boolean;
   /** Pre-call form answers (custom booking questions), "Domanda: risposta" */
   answers: string[];
 }
@@ -66,6 +75,9 @@ export function parseCal(body: unknown): CalEvent {
       noShow: a.noShow === true,
     })).concat(att.length ? [] : [{ name: respVal("name") ?? "", email: respVal("email")?.toLowerCase() ?? null, phone: respVal("attendeePhoneNumber"), noShow: false }]),
     cancelReason: str(p.cancellationReason),
+    cancelledBy: str(p.cancelledBy)?.toLowerCase() ?? null,
+    organizerEmail: str(obj(p.organizer).email)?.toLowerCase() ?? null,
+    requestReschedule: p.requestReschedule === true,
     answers: Object.entries(resp)
       .filter(([k, v]) => !DEFAULT_FIELDS.has(k) || (k === "notes" && str(obj(v).value)))
       .map(([k, v]) => {
@@ -164,9 +176,12 @@ export async function ingestCal(e: CalEvent): Promise<{ matched: string; id?: st
     if (cancelled) {
       if (call.calUid && call.calUid !== e.uid) return { matched: "stale-cancel", id: call.id };
       await updateCall(call.id, { status: "da_prenotare", scheduledAt: null, calUid: null, meetingUrl: null });
+      const c = cancelWho(e);
+      const byClient = c.who === "ospite";
       await task({ s, now: Date.now(), out: {} }, {
         key: `${cl.id}:CALCOM.cancel:${e.uid}`, role, clientId: cl.id, vars: { nome: cl.name.split(" ")[0], nomecompleto: cl.name },
-        title: "Call annullata dal cliente", text: `${cl.name} ha annullato ${call.title}${e.cancelReason ? ` (motivo: ${e.cancelReason})` : ""}. Il CRM gli ricorderà di riprenotare prima della scadenza; se serve, chiamalo.`,
+        title: byClient ? "Call annullata dal cliente" : `Call annullata (${c.label})`,
+        text: `${byClient ? `${cl.name} ha annullato ${call.title}` : `${call.title} di ${cl.name} annullata su Cal.com (${c.label})`}${e.cancelReason ? ` (motivo: ${e.cancelReason})` : ""}. Il CRM ricorderà al cliente di riprenotare prima della scadenza; se serve, chiama.`,
       });
       return { matched: "client-cancel", id: call.id };
     }
@@ -205,9 +220,12 @@ export async function ingestCal(e: CalEvent): Promise<{ matched: string; id?: st
       return { matched: "lead-booked", id: lead.id };
     }
     if (cancelled) {
-      if (lead.status === "appuntamento") await updateLead(lead.id, { status: "da_richiamare", nextActionAt: new Date().toISOString(), nextActionNote: "Ha annullato la call su Cal.com: richiamalo" });
-      await addLeadEvent({ leadId: lead.id, type: "status", outcome: null, fromStatus: lead.status, toStatus: lead.status === "appuntamento" ? "da_richiamare" : lead.status, note: `Call annullata su Cal.com${e.cancelReason ? `: ${e.cancelReason}` : ""}`, actorId: null, actorName: "Cal.com" }).catch(() => {});
-      await notifyTeam(s, "commerciale", `❌ ${lead.name} ha annullato la call`, e.cancelReason ?? "Richiamalo per riprenotare", url, { leadId: lead.id });
+      // Cal.com often doesn't say who cancelled: only say "the lead cancelled" when it does
+      const c = cancelWho(e);
+      const byLead = c.who === "ospite";
+      if (lead.status === "appuntamento") await updateLead(lead.id, { status: "da_richiamare", nextActionAt: new Date().toISOString(), nextActionNote: byLead ? "Ha annullato la call su Cal.com: da richiamare" : `Call annullata su Cal.com (${c.label}): da richiamare` });
+      await addLeadEvent({ leadId: lead.id, type: "status", outcome: null, fromStatus: lead.status, toStatus: lead.status === "appuntamento" ? "da_richiamare" : lead.status, note: `Call annullata su Cal.com (${c.label})${e.cancelReason ? `: ${e.cancelReason}` : ""}`, actorId: null, actorName: "Cal.com" }).catch(() => {});
+      await notifyTeam(s, "commerciale", byLead ? `❌ ${lead.name} ha annullato la call` : `❌ Call di ${lead.name} annullata (${c.label})`, e.cancelReason ?? cancelHint(c.who), url, { leadId: lead.id });
       return { matched: "lead-cancel", id: lead.id };
     }
     if (noShow) {
